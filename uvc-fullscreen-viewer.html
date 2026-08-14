@@ -1,0 +1,131 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>UVC Fullscreen Viewer</title>
+<style>
+  :root { color-scheme: dark; }
+  * { box-sizing: border-box; }
+  html, body { width: 100%; height: 100%; margin: 0; overflow: hidden; background: #000; font-family: system-ui, sans-serif; }
+  #viewer { width: 100%; height: 100%; background: #000; }
+  video { width: 100%; height: 100%; display: block; object-fit: contain; background: #000; }
+  #overlay { position: fixed; top: 16px; right: 16px; z-index: 10; display: flex; gap: 8px; opacity: .18; transition: opacity .18s ease; }
+  #overlay:hover, #overlay:focus-within { opacity: 1; }
+  button { border: 1px solid rgba(255,255,255,.55); border-radius: 999px; padding: 10px 14px; color: #fff; background: rgba(15,15,15,.45); backdrop-filter: blur(6px); cursor: pointer; font: inherit; }
+  button:hover, button:focus-visible { background: rgba(45,45,45,.9); outline: 2px solid #6ab7ff; outline-offset: 2px; }
+  #status { position: fixed; bottom: 16px; left: 16px; max-width: calc(100% - 32px); z-index: 10; padding: 7px 11px; border-radius: 7px; color: white; background: rgba(0,0,0,.48); font-size: 13px; pointer-events: none; opacity: 0; transition: opacity .25s; }
+  #status.show { opacity: 1; }
+</style>
+</head>
+<body>
+<main id="viewer">
+  <video id="video" autoplay playsinline muted></video>
+</main>
+<div id="overlay" aria-label="Viewer controls">
+  <button id="next" title="Next source (N)">Next source</button>
+  <button id="fullscreen" title="Toggle browser full screen (F)">Full screen</button>
+</div>
+<div id="status" role="status"></div>
+<script>
+  const video = document.querySelector('#video');
+  const nextButton = document.querySelector('#next');
+  const fullscreenButton = document.querySelector('#fullscreen');
+  const statusBox = document.querySelector('#status');
+  let devices = [];
+  let index = -1; // -1 is the blank screen
+  let stream = null;
+  let statusTimer;
+
+  function showStatus(text) {
+    statusBox.textContent = text;
+    statusBox.classList.add('show');
+    clearTimeout(statusTimer);
+    statusTimer = setTimeout(() => statusBox.classList.remove('show'), 2500);
+  }
+
+  function stopStream() {
+    if (stream) stream.getTracks().forEach(track => track.stop());
+    stream = null;
+    video.srcObject = null;
+  }
+
+  async function refreshDevices() {
+    const all = await navigator.mediaDevices.enumerateDevices();
+    devices = all.filter(device => device.kind === 'videoinput');
+  }
+
+  async function selectSource(newIndex) {
+    index = newIndex;
+    stopStream();
+    if (index === -1) {
+      showStatus('Blank screen');
+      return;
+    }
+    const device = devices[index];
+    try {
+      stream = await navigator.mediaDevices.getUserMedia({
+        video: { deviceId: { exact: device.deviceId } },
+        audio: false
+      });
+      video.srcObject = stream;
+      await video.play();
+      showStatus(device.label || `Camera ${index + 1}`);
+    } catch (error) {
+      showStatus(`Could not open camera: ${error.message}`);
+      index = -1;
+    }
+  }
+
+  async function nextSource() {
+    if (!devices.length) {
+      showStatus('No video-input devices found');
+      return;
+    }
+    await selectSource((index + 1) % (devices.length + 1) - 1);
+  }
+
+  async function initialise() {
+    if (!navigator.mediaDevices?.getUserMedia) {
+      showStatus('Camera access requires a current browser and HTTPS or localhost.');
+      return;
+    }
+    try {
+      // This first request exposes device names, then releases the default camera.
+      const permissionStream = await navigator.mediaDevices.getUserMedia({ video: true, audio: false });
+      permissionStream.getTracks().forEach(track => track.stop());
+      await refreshDevices();
+      showStatus(`${devices.length} video source${devices.length === 1 ? '' : 's'} found. Click Next source.`);
+    } catch (error) {
+      showStatus(`Camera permission was not granted: ${error.message}`);
+    }
+  }
+
+  async function toggleFullscreen() {
+    try {
+      if (document.fullscreenElement) await document.exitFullscreen();
+      else await document.documentElement.requestFullscreen();
+    } catch (error) {
+      showStatus(`Full screen unavailable: ${error.message}`);
+    }
+  }
+
+  nextButton.addEventListener('click', nextSource);
+  fullscreenButton.addEventListener('click', toggleFullscreen);
+  document.addEventListener('fullscreenchange', () => {
+    fullscreenButton.textContent = document.fullscreenElement ? 'Exit full screen' : 'Full screen';
+  });
+  navigator.mediaDevices?.addEventListener?.('devicechange', async () => {
+    await refreshDevices();
+    if (index >= devices.length) await selectSource(-1);
+  });
+  document.addEventListener('keydown', event => {
+    if (event.target.closest('button')) return;
+    if (event.key.toLowerCase() === 'n') nextSource();
+    if (event.key.toLowerCase() === 'f') toggleFullscreen();
+  });
+  window.addEventListener('beforeunload', stopStream);
+  initialise();
+</script>
+</body>
+</html>
