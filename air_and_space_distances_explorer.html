@@ -1,0 +1,164 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>Earth-to-Moon Altitude Explorer</title>
+<style>
+  :root { color-scheme: dark; --ink:#eaf2ff; --muted:#a9bbd6; --panel:#101a2b; --line:#2a3c59; --accent:#66d9ff; }
+  * { box-sizing:border-box; }
+  body { margin:0; font-family:Inter,ui-sans-serif,system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif; color:var(--ink); background:radial-gradient(circle at 70% 5%,#173766 0,#07101d 42%,#030811 100%); }
+  header, main, footer { width:min(1200px,calc(100% - 32px)); margin:auto; }
+  header { padding:42px 0 20px; }
+  h1 { font-size:clamp(2rem,5vw,3.55rem); line-height:1.02; margin:0 0 12px; letter-spacing:-.045em; }
+  h2 { margin:0 0 12px; font-size:1.2rem; } h3 { margin:0 0 7px; font-size:1.05rem; }
+  p { color:var(--muted); line-height:1.6; }
+  .lede { max-width:880px; font-size:1.08rem; }
+  .note { border-left:3px solid #ffc857; background:#291f0c88; padding:12px 14px; border-radius:0 10px 10px 0; color:#ffe1a4; }
+  .controls { display:flex; flex-wrap:wrap; gap:10px; align-items:center; background:#0c1626c9; border:1px solid #2c405f; padding:14px; border-radius:14px; margin:24px 0 16px; }
+  button { background:#172945; color:var(--ink); border:1px solid #38557c; border-radius:9px; padding:9px 12px; font:inherit; cursor:pointer; }
+  button:hover, button.active { background:#1f6b8c; border-color:#71defd; }
+  .custom-range { display:flex; align-items:center; gap:7px; color:#c7d8ee; font-size:.88rem; white-space:nowrap; }
+  .custom-range input { width:126px; padding:9px 10px; border-radius:9px; border:1px solid #38557c; background:#071321; color:#eef7ff; font:inherit; outline:none; }
+  .custom-range input:focus { border-color:#71defd; box-shadow:0 0 0 3px #1b90b43d; }
+  .custom-range input.invalid { border-color:#ff6c77; box-shadow:0 0 0 3px #e23c4833; }
+  .custom-range small { color:#8ea6c6; }
+  .view-label { margin-left:auto; color:var(--muted); font-size:.94rem; }
+  .chart-shell { background:linear-gradient(155deg,#0e1a2cdd,#07111fdd); border:1px solid #2a3f5e; border-radius:18px; padding:18px; box-shadow:0 20px 65px #0007; overflow:hidden; }
+  #scaleTitle { margin:0 0 7px; color:#cfe4ff; font-weight:700; }
+  #chart { position:relative; height:430px; min-width:920px; border-bottom:2px solid #7187aa; background-image:linear-gradient(90deg,#182b47aa 1px,transparent 1px),linear-gradient(#182b4777 1px,transparent 1px); background-size:10% 100%,100% 72px; }
+  .scroll { overflow-x:auto; padding-bottom:4px; }
+  .tick { position:absolute; bottom:-29px; transform:translateX(-50%); color:#9db0cc; font-size:.76rem; white-space:nowrap; }
+  .marker { position:absolute; bottom:0; width:2px; height:var(--height); background:var(--color); cursor:pointer; transition:filter .15s, width .15s; }
+  .marker:hover, .marker.selected { width:5px; filter:brightness(1.35); }
+  .marker::before { content:""; position:absolute; left:50%; top:-7px; transform:translateX(-50%); width:13px; height:13px; border-radius:50%; background:var(--color); box-shadow:0 0 0 4px color-mix(in srgb,var(--color) 18%,transparent); }
+  .marker span { position:absolute; bottom:calc(100% + 13px); left:8px; width:166px; font-size:.8rem; font-weight:700; color:#edf6ff; text-shadow:0 1px 4px #000; }
+  .marker.right span { left:auto; right:8px; text-align:right; }
+  #detail { margin-top:42px; display:grid; grid-template-columns:1.15fr .85fr; gap:18px; }
+  .card { background:#101b2eec; border:1px solid #2a405e; border-radius:14px; padding:18px; }
+  .metric { font-size:2.1rem; font-weight:800; letter-spacing:-.04em; margin:7px 0; }
+  .tag { display:inline-block; color:#07111f; padding:3px 8px; border-radius:999px; background:var(--accent); font-size:.75rem; font-weight:800; }
+  .facts { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px; margin-top:13px; }
+  .fact { background:#0a1424; padding:10px; border-radius:9px; color:#c6d6ec; font-size:.9rem; }
+  .fact b { color:#fff; display:block; margin-bottom:2px; }
+  a { color:#7edfff; } .legend { display:flex; flex-wrap:wrap; gap:7px; margin:12px 0 0; } .pill { font-size:.78rem; color:#c9d8ed; border:1px solid #314968; padding:4px 8px; border-radius:999px; }
+  .table-wrap { overflow-x:auto; } table { width:100%; border-collapse:collapse; font-size:.9rem; } th,td { text-align:left; padding:10px 8px; border-bottom:1px solid #263b57; vertical-align:top; } th { color:#b9ceeb; } td { color:#dce8f8; }
+  .layer-table td:first-child { font-weight:750; color:#f0f7ff; white-space:nowrap; }
+  .layer-table tr:nth-child(1) td:first-child { color:#89d5ff; }.layer-table tr:nth-child(2) td:first-child { color:#80f0bf; }.layer-table tr:nth-child(3) td:first-child { color:#ffd46a; }.layer-table tr:nth-child(4) td:first-child { color:#ff9d77; }.layer-table tr:nth-child(5) td:first-child { color:#c798ff; }
+  .atmosphere-intro { max-width:980px; margin:0 0 14px; }
+  footer { padding:35px 0 54px; } .sources li { margin:9px 0; color:var(--muted); line-height:1.45; }
+  @media (max-width:760px) { header,main,footer { width:min(100% - 22px,1200px); } #detail { grid-template-columns:1fr; } .view-label { width:100%; margin-left:0; } .facts { grid-template-columns:1fr; } .custom-range { width:100%; } }
+</style>
+</head>
+<body>
+<header>
+  <h1>From a balloon basket to the Moon</h1>
+  <p class="lede">An interactive altitude and distance scale interactive page, measured from mean sea level unless otherwise noted. Switch scales to see example flight levels, satellite-orbit regimes, and the Earth–Moon distance without losing the sense of scale of the enormous differences between them.</p>
+  <p class="note"><strong>“Space” has no physical wall.</strong> The Fédération Aéronautique Internationale (FAI) uses 100 km—the Kármán line—for astronautical records. A commonly used U.S. convention for astronaut recognition is 50 miles (about 80 km).</p>
+</header>
+<main>
+  <div class="controls" aria-label="Scale controls">
+    <button class="active" data-view="near">Near Earth · 0–2,000 km</button>
+    <button data-view="orbits">Satellite orbits · 0–40,000 km</button>
+    <button data-view="moon">Earth to Moon · 0–400,000 km</button>
+    <button data-view="log">Log scale · 1–400,000 km</button>
+    <label class="custom-range" for="rangeInput">Linear range:
+      <input id="rangeInput" type="number" inputmode="decimal" min="1" max="1000000" step="any" value="2000" aria-describedby="rangeHelp" />
+      <span>km</span><small id="rangeHelp">0–2,000 km</small>
+    </label>
+    <span class="view-label" id="viewLabel">Linear scale: 0–2,000 km</span>
+  </div>
+  <div class="chart-shell">
+    <p id="scaleTitle">Click a marker for its details</p>
+    <div class="scroll"><div id="chart" role="img" aria-label="Interactive altitude scale"></div></div>
+  </div>
+  <section id="detail" aria-live="polite">
+    <article class="card">
+      <span id="tag" class="tag">START HERE</span>
+      <h2 id="name">Select a marker</h2>
+      <div class="metric" id="distance">—</div>
+      <p id="description">Hover over or click a marker in the scale above. Each distance is altitude above mean sea level / Earth’s surface, except the Moon figure, which is centre-to-centre distance as explicitly labelled.</p>
+      <div class="facts" id="facts"></div>
+    </article>
+    <aside class="card">
+      <h2>How to read it</h2>
+      <p>Preset buttons apply common distance ranges. Enter a value in the <strong>Linear range</strong> box to define a custom 0-to-value linear scale; the graph redraws automatically as you type a valid positive number.</p>
+      <p>The logarithmic view is not proportionally literal, but is useful for comparing every regime in one frame. Editing the range box returns the visualisation to a linear scale.</p>
+      <div class="legend"><span class="pill">Amber: atmospheric flight</span><span class="pill">Cyan: boundary / transition</span><span class="pill">Purple: Earth orbit</span><span class="pill">Green: lunar distance</span></div>
+    </aside>
+  </section>
+  <section class="card" style="margin-top:18px">
+    <h2>Distances included</h2>
+    <div class="table-wrap"><table><thead><tr><th>Reference point</th><th>Altitude / distance</th><th>Why it matters</th></tr></thead><tbody>
+      <tr><td>Typical hot-air-balloon ride</td><td>0.3–2.7 km AGL</td><td>Typical commercial ride range; AGL is above local ground, so it is illustrative rather than a global sea-level altitude.</td></tr>
+      <tr><td>Typical commercial airliner cruise</td><td>9.1–12.2 km</td><td>About 30,000–40,000 ft.</td></tr>
+      <tr><td>Highest hot-air-balloon flight</td><td>&gt;20.7 km AGL</td><td>Over 68,000 ft above ground, as reported by Guinness via an operator summary.</td></tr>
+      <tr><td>U.S. astronaut-recognition convention</td><td>80.5 km</td><td>50 miles; distinct from the FAI record boundary.</td></tr>
+      <tr><td>FAI Kármán line</td><td>100 km</td><td>FAI boundary between aeronautics and astronautics.</td></tr>
+      <tr><td>Representative LEO / ISS</td><td>~400 km</td><td>Low Earth orbit extends conventionally to 2,000 km.</td></tr>
+      <tr><td>MEO / GPS</td><td>20,200 km</td><td>Representative navigation-satellite altitude.</td></tr>
+      <tr><td>GEO</td><td>35,786 km</td><td>Geostationary altitude above the equator; 42,164 km from Earth’s centre.</td></tr>
+      <tr><td>Moon, average centre-to-centre</td><td>384,400 km</td><td>Its elliptical orbit means the instantaneous distance changes.</td></tr>
+    </tbody></table></div>
+  </section>
+  <section class="card" style="margin-top:18px">
+    <h2>Earth’s atmospheric layers</h2>
+    <p class="atmosphere-intro">NASA describes five major atmospheric layers: troposphere, stratosphere, mesosphere, thermosphere and exosphere. Their boundaries vary with solar conditions, latitude, season and the definition used; the values below are NASA’s approximate altitude ranges. The ionosphere overlaps parts of the mesosphere and thermosphere rather than forming a separate, non-overlapping layer.</p>
+    <div class="table-wrap"><table class="layer-table"><thead><tr><th>Layer</th><th>Approximate altitude</th><th>NASA context</th></tr></thead><tbody>
+      <tr><td>Troposphere</td><td>Surface to ~12 km (7.5 mi) average; NASA’s diagram gives ~8–14.5 km (5–9 mi)</td><td>The densest layer; most weather, almost all weather-generated clouds, and most aviation occur here. It contains about 99% of atmospheric water vapour and aerosols.</td></tr>
+      <tr><td>Stratosphere</td><td>~12–50 km (7.5–31 mi)</td><td>Contains the ozone layer that absorbs and scatters harmful ultraviolet radiation. Temperature rises with altitude; jet aircraft can reach its lowest part.</td></tr>
+      <tr><td>Mesosphere</td><td>~50–80 km (31–50 mi); NASA’s diagram places its top near 85 km (53 mi)</td><td>Temperatures fall with altitude; most meteors burn up here. Noctilucent clouds can form near its top.</td></tr>
+      <tr><td>Thermosphere</td><td>~80–700 km (50–440 mi); NASA’s diagram uses ~85–600 km (53–372 mi)</td><td>Its lower region includes the ionosphere. Aurora can occur here, and the International Space Station orbits in this layer.</td></tr>
+      <tr><td>Exosphere</td><td>~700–10,000 km (440–6,200 mi)</td><td>The outermost major layer; particles are extremely sparse and can escape to space. NASA notes that many Earth satellites orbit in this region.</td></tr>
+      <tr><td>Ionosphere (overlapping)</td><td>~48–965 km (30–600 mi)</td><td>A region rich in electrons and ionized atoms/molecules, overlapping the mesosphere and thermosphere. It enables radio communication and varies with solar conditions.</td></tr>
+    </tbody></table></div>
+    <p class="note" style="margin:16px 0 0">NASA notes that the Kármán line at 100 km is a commonly used transition point, even though the atmosphere has no sharp ending. Its 2024 overview also reports research suggesting the hydrogen geocorona may extend much farther—nearly 629,300 km—beyond the Moon’s orbit.</p>
+  </section>
+  <section class="card" style="margin-top:18px">
+    <h2>References and conventions</h2>
+    <ul class="sources">
+      <li>NASA, <a href="https://science.nasa.gov/earth/earth-atmosphere/earths-atmosphere-a-multi-layered-cake/" target="_blank" rel="noopener">“Earth’s Atmosphere: A Multi-layered Cake”</a>: major-layer descriptions, approximate boundaries, the 100 km convention, and the geocorona discussion.</li>
+      <li>NASA/Goddard, <a href="https://www.nasa.gov/image-article/earths-atmospheric-layers-3/" target="_blank" rel="noopener">“Earth’s Atmospheric Layers”</a>: atmospheric-layer diagram, ionosphere extent, and alternate approximate layer boundaries.</li>
+      <li>FAI, <a href="https://www.fai.org/page/icare-boundary" target="_blank" rel="noopener">“100km Altitude Boundary for Astronautics”</a>: FAI’s 100 km Kármán-line convention and record criterion.</li>
+      <li>NASA Earth Observatory, <a href="https://science.nasa.gov/earth/earth-observatory/catalog-of-earth-satellite-orbits/" target="_blank" rel="noopener">“Catalog of Earth Satellite Orbits”</a>: orbit classifications, 20,200 km semi-synchronous orbit, and GEO’s 35,786 km surface altitude / 42,164 km geocentric radius.</li>
+      <li>U.S. Congressional Budget Office, <a href="https://www.cbo.gov/publication/59175" target="_blank" rel="noopener">“Large Constellations of Low-Altitude Satellites”</a>: practical LEO, MEO and GEO ranges; ISS ~400 km; passenger aircraft ~10 km.</li>
+      <li>NASA, <a href="https://science.nasa.gov/moon/facts/" target="_blank" rel="noopener">“Moon Facts”</a>: mean Earth–Moon distance 384,400 km.</li>
+      <li>Encyclopaedia Britannica, <a href="https://www.britannica.com/topic/How-High-Does-An-Airplane-Fly" target="_blank" rel="noopener">“How High Does an Airplane Fly?”</a>: commercial-aircraft cruise band of about 30,000–40,000 ft.</li>
+      <li>Rainbow Ryders, <a href="https://rainbowryders.com/about/blog/hot-air-balloon-max-altitude/" target="_blank" rel="noopener">“How High Can a Hot Air Balloon Fly?”</a>: commercial balloon rides commonly 1,000–9,000 ft AGL and the &gt;68,000 ft balloon record. AGL is not interchangeable with altitude above mean sea level.</li>
+    </ul>
+  </section>
+</main>
+<footer><p>Standalone file: no external libraries, images, or network requests are needed for the interactive visualization. Source links are provided for verification and further reading.</p></footer>
+<script>
+const items = [
+ {id:'balloon', name:'Typical hot-air-balloon ride', value:2.7, range:'1,000–9,000 ft AGL (0.3–2.7 km)', category:'ATMOSPHERIC FLIGHT', color:'#ffc857', desc:'Commercial passenger balloon rides commonly operate in this approximate above-ground-level band. Since terrain elevation varies, it is not a single mean-sea-level altitude.', facts:[['Measurement basis','Above ground level (AGL)'],['Context','Recreational / scenic flight'],['Scale position','~2.7% of the FAI 100 km boundary'],['Source','Rainbow Ryders (citing FAA practice and Guinness)']]},
+ {id:'airliner', name:'Typical commercial-airliner cruise', value:12.2, range:'30,000–40,000 ft (9.1–12.2 km)', category:'ATMOSPHERIC FLIGHT', color:'#ffb347', desc:'A typical commercial passenger aircraft cruises roughly in this band, with the selected marker representing the high end. On this page it is used as a familiar scale reference.', facts:[['Representative marker','12.2 km / 40,000 ft'],['Common midpoint','~10.7 km / 35,000 ft'],['Relation to 100 km','About one-eighth'],['Source','Encyclopaedia Britannica']]},
+ {id:'balloonrecord', name:'Hot-air-balloon altitude record', value:20.7, range:'Over 68,000 ft AGL (>20.7 km)', category:'ATMOSPHERIC FLIGHT', color:'#ff8d6b', desc:'The reported record is more than 68,000 feet above ground. It remains far below the conventional 80–100 km space-boundary definitions.', facts:[['Measurement basis','Above ground level (AGL)'],['Reported record','>68,000 ft'],['Equivalent','>20.7 km'],['Source','Rainbow Ryders / Guinness reference']]},
+ {id:'us', name:'50-mile U.S. convention', value:80.47, range:'50 mi (80.47 km)', category:'SPACE CONVENTION', color:'#67d9ff', desc:'The United States has historically used 50 miles for astronaut recognition in some contexts. It is a convention, not an atmospheric edge.', facts:[['Altitude','80.47 km'],['Feet','264,000 ft'],['Comparison','19.53 km below FAI’s 100 km line'],['Source','FAI statement discusses the 80 km alternative']]},
+ {id:'karman', name:'FAI Kármán line', value:100, range:'100 km (62.15 mi)', category:'SPACE CONVENTION', color:'#43e6d2', desc:'FAI uses 100 km as the boundary separating aeronautics from astronautics for its records. The atmosphere thins gradually; this is a practical convention rather than a sharp physical boundary.', facts:[['Altitude','100 km'],['Feet','328,084 ft'],['FAI rule','Astronautical record flight goes beyond 100 km'],['Source','Fédération Aéronautique Internationale']]},
+ {id:'iss', name:'Representative LEO / ISS', value:400, range:'~400 km', category:'LOW EARTH ORBIT', color:'#a889ff', desc:'The International Space Station is a familiar example of low Earth orbit. LEO is conventionally described as reaching up to 2,000 km altitude, though operational spacecraft occupy many distinct orbits inside that range.', facts:[['Altitude','~400 km'],['LEO region','Up to 2,000 km'],['Example use','Crewed research / Earth observation'],['Source','U.S. Congressional Budget Office']]},
+ {id:'leo', name:'LEO upper boundary', value:2000, range:'2,000 km', category:'ORBITAL REGIME', color:'#9277ff', desc:'A commonly used boundary between low Earth orbit (LEO) and medium Earth orbit (MEO). It is a classification convention, not a physical barrier.', facts:[['Altitude','2,000 km'],['Boundary','LEO → MEO'],['From airliner cruise','~164× higher than 12.2 km'],['Source','NASA / CBO orbit classifications']]},
+ {id:'gps', name:'MEO / GPS altitude', value:20200, range:'20,200 km', category:'MEDIUM EARTH ORBIT', color:'#b66dff', desc:'GPS satellites are a representative MEO system. NASA describes a semi-synchronous orbit at about 20,200 km above Earth’s surface, with a 12-hour orbital period.', facts:[['Altitude','20,200 km'],['Geocentric radius','26,560 km'],['Orbital period','~12 hours'],['Source','NASA Earth Observatory']]},
+ {id:'geo', name:'Geostationary orbit (GEO)', value:35786, range:'35,786 km', category:'GEOSYNCHRONOUS ORBIT', color:'#e37cff', desc:'A circular equatorial orbit at this altitude has the same rotational period as Earth and appears fixed above one ground location. The 42,164 km figure often quoted for GEO is distance from Earth’s centre, not altitude above the surface.', facts:[['Surface altitude','35,786 km'],['Earth-centre radius','42,164 km'],['Period','One sidereal day'],['Source','NASA Earth Observatory']]},
+ {id:'moon', name:'Moon — average distance', value:384400, range:'384,400 km centre-to-centre', category:'LUNAR DISTANCE', color:'#72e3a2', desc:'NASA gives the Moon’s average distance as 384,400 km from Earth. This is a centre-to-centre average; its elliptical orbit makes the actual separation vary over time.', facts:[['Measurement basis','Earth centre to Moon centre'],['Average','384,400 km / 238,855 mi'],['GEO comparison','~10.7× farther than GEO altitude'],['Source','NASA Moon Facts']]}
+];
+let view='near', selected='karman', customMax=2000;
+const configs={near:{min:0,max:2000,label:'Linear scale: 0–2,000 km (near Earth and LEO)'},orbits:{min:0,max:40000,label:'Linear scale: 0–40,000 km (through GEO)'},moon:{min:0,max:400000,label:'Linear scale: 0–400,000 km (Earth to Moon)'},log:{min:1,max:400000,label:'Logarithmic scale: 1–400,000 km (all regimes)'}};
+function fmt(n){ return n.toLocaleString('en-US',{maximumFractionDigits:2}); }
+function activeConfig(){ return view==='custom'?{min:0,max:customMax,label:'Custom linear scale: 0–'+fmt(customMax)+' km'}:configs[view]; }
+function pos(v){ const c=activeConfig(); if(view==='log')return (Math.log10(Math.max(v,1))-Math.log10(c.min))/(Math.log10(c.max)-Math.log10(c.min))*100; return (v-c.min)/(c.max-c.min)*100; }
+function niceStep(max){ const raw=max/5, power=Math.pow(10,Math.floor(Math.log10(raw))), unit=raw/power; const nice=unit<=1?1:unit<=2?2:unit<=5?5:10; return nice*power; }
+function ticks(){ const c=activeConfig(); if(view==='near')return [0,100,250,500,1000,1500,2000]; if(view==='orbits')return [0,2000,10000,20000,30000,35786,40000]; if(view==='moon')return [0,100000,200000,300000,384400,400000]; if(view==='log')return [1,10,100,1000,10000,100000,400000]; const step=niceStep(c.max); const values=[0]; for(let n=step;n<c.max;n+=step)values.push(n); values.push(c.max); return values; }
+function markerHeight(v){ const p=pos(v); return (48+Math.min(315,Math.max(0,p)*2.7))+'px'; }
+function updateRangeReadout(){ const input=document.getElementById('rangeInput'); const help=document.getElementById('rangeHelp'); input.value=customMax; help.textContent='0–'+fmt(customMax)+' km · '+fmt(customMax*0.621371)+' mi'; }
+function render(){ const c=activeConfig(), chart=document.getElementById('chart'); document.getElementById('viewLabel').textContent=c.label; chart.innerHTML=''; ticks().forEach(t=>{const x=pos(t);if(x<0||x>100)return;const el=document.createElement('div');el.className='tick';el.style.left=x+'%';el.textContent=view==='log'?(t>=1000?fmt(t/1000)+'k':t)+' km':fmt(t)+' km';chart.appendChild(el);}); items.filter(i=>i.value>=c.min&&i.value<=c.max).forEach(i=>{const el=document.createElement('div');el.className='marker '+(pos(i.value)>82?'right':'')+(i.id===selected?' selected':'');el.style.left=pos(i.value)+'%';el.style.setProperty('--color',i.color);el.style.setProperty('--height',markerHeight(i.value));el.innerHTML='<span>'+i.name+'</span>';el.onclick=()=>{selected=i.id;updateDetail();render();};el.onmouseenter=()=>document.getElementById('scaleTitle').textContent=i.name+' · '+i.range;el.onmouseleave=()=>document.getElementById('scaleTitle').textContent='Click a marker for its details';chart.appendChild(el);}); }
+function updateDetail(){const i=items.find(x=>x.id===selected);document.getElementById('tag').textContent=i.category;document.getElementById('tag').style.background=i.color;document.getElementById('name').textContent=i.name;document.getElementById('distance').textContent=i.range;document.getElementById('description').textContent=i.desc;document.getElementById('facts').innerHTML=i.facts.map(f=>'<div class="fact"><b>'+f[0]+'</b>'+f[1]+'</div>').join('');}
+function setView(next){view=next;document.querySelectorAll('button[data-view]').forEach(x=>x.classList.toggle('active',x.dataset.view===next));render();}
+document.querySelectorAll('button[data-view]').forEach(b=>b.onclick=()=>{setView(b.dataset.view);});
+const rangeInput=document.getElementById('rangeInput');
+rangeInput.addEventListener('input',()=>{const value=Number(rangeInput.value);const valid=Number.isFinite(value)&&value>0&&value<=1000000;rangeInput.classList.toggle('invalid',!valid);if(!valid)return;customMax=value;view='custom';document.querySelectorAll('button[data-view]').forEach(x=>x.classList.remove('active'));document.getElementById('rangeHelp').textContent='0–'+fmt(customMax)+' km · '+fmt(customMax*0.621371)+' mi';render();});
+rangeInput.addEventListener('change',()=>{if(!(Number(rangeInput.value)>0&&Number(rangeInput.value)<=1000000)){rangeInput.classList.remove('invalid');updateRangeReadout();render();}});
+updateDetail();updateRangeReadout();render();
+</script>
+</body>
+</html>
