@@ -1,0 +1,1007 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Comet Relay</title>
+<link rel="icon" href="data:,">
+<style>
+/* One unit (--u) is 1/1280 of the stage width, so the device always fits the window. */
+:root{
+  --u:min(100vw / 1280, 100vh / 720);
+  --ink:#15183a; --hi:#e6ecf3;
+  --cream:#f1e4c3; --brass:#d2a552; --amber:#ffd670;
+  --engrave:Copperplate,"Copperplate Gothic Light","Palatino Linotype",Palatino,Georgia,serif;
+  --plain:"Avenir Next Condensed","Arial Narrow","Helvetica Neue",Arial,sans-serif;
+}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;overflow:hidden;background:#0b0d20}
+body{display:flex;align-items:center;justify-content:center;
+  background:
+    radial-gradient(ellipse at 50% 38%,#2a2f5c 0,#15183a 48%,#0a0c1d 100%);
+  -webkit-user-select:none;user-select:none;touch-action:manipulation}
+#stage{position:relative;width:calc(var(--u)*1280);height:calc(var(--u)*720);flex:none}
+#device{display:block;width:100%;height:100%}
+svg text{font-family:var(--engrave)}
+.lcdtext{font-family:var(--plain);font-weight:700;fill:var(--ink)}
+.printed{font-family:var(--plain);font-weight:600;fill:#35427a}
+
+/* device buttons */
+.btn{cursor:pointer;outline:none}
+.btn .cap{fill:url(#gCream);stroke:#6e4c1b;stroke-width:1.5}
+.btn .glyph{fill:#262b62}
+.btn .letter{fill:#262b62;font-weight:700}
+.btn .glow{opacity:0}
+.btn:hover .cap{fill:#fbf2d8}
+.btn.down .cap{fill:url(#gAmber)}
+.btn.down .face{transform:translateY(2px)}
+.btn.down .glow{opacity:.95}
+.btn .lamp{fill:#2b3067}
+.btn.on .lamp{fill:var(--amber)}
+
+/* help card */
+#help{position:absolute;left:50%;top:50%;width:calc(var(--u)*900);max-height:96%;
+  transform:translate(-50%,-50%);padding:calc(var(--u)*26) calc(var(--u)*34) calc(var(--u)*22);
+  background:#f6eed8;color:#20244f;border-radius:calc(var(--u)*14);
+  border:calc(var(--u)*3) solid #b98a3c;box-shadow:0 0 0 calc(var(--u)*5) #23285f,0 calc(var(--u)*20) calc(var(--u)*60) rgba(0,0,0,.6);
+  font:500 calc(var(--u)*17)/1.36 "Avenir Next","Segoe UI","Helvetica Neue",Arial,sans-serif}
+#help[hidden]{display:none}
+#help h1{font:700 calc(var(--u)*31)/1 var(--engrave);letter-spacing:.06em;margin:0 0 calc(var(--u)*4)}
+#help .sub{margin:0 0 calc(var(--u)*12);color:#6b5a2f}
+#help .rules{display:grid;grid-template-columns:1fr 1fr;gap:calc(var(--u)*8) calc(var(--u)*26)}
+#help .rule{display:flex;gap:calc(var(--u)*12);align-items:center}
+#help .rule svg{flex:none;width:calc(var(--u)*92);height:calc(var(--u)*76);background:#bccae3;border-radius:calc(var(--u)*8)}
+#help .rule p{margin:0}
+#help .keys{margin:calc(var(--u)*14) 0 0;padding-top:calc(var(--u)*11);border-top:calc(var(--u)*1.5) solid #cdb37a;
+  display:grid;grid-template-columns:repeat(4,auto);justify-content:space-between;gap:calc(var(--u)*7) calc(var(--u)*18)}
+#help kbd{display:inline-block;min-width:calc(var(--u)*25);padding:0 calc(var(--u)*6);text-align:center;
+  font:700 calc(var(--u)*15)/calc(var(--u)*23) "Avenir Next","Segoe UI",Arial,sans-serif;
+  background:#23285f;color:#f6eed8;border-radius:calc(var(--u)*5)}
+#help .close{margin:calc(var(--u)*12) 0 0;text-align:center;color:#6b5a2f}
+#live{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+</style>
+</head>
+<body>
+<div id="stage">
+<svg id="device" viewBox="0 0 1280 720" role="img" aria-label="Comet Relay handheld game">
+  <defs>
+    <linearGradient id="gBody" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#4a51a6"/><stop offset=".35" stop-color="#30357c"/>
+      <stop offset=".8" stop-color="#22265e"/><stop offset="1" stop-color="#181b47"/>
+    </linearGradient>
+    <linearGradient id="gBrass" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#f7e2a8"/><stop offset=".3" stop-color="#d2a552"/>
+      <stop offset=".7" stop-color="#a87830"/><stop offset="1" stop-color="#dcb667"/>
+    </linearGradient>
+    <linearGradient id="gBrassSide" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#8d6325"/><stop offset=".4" stop-color="#f3dc9d"/><stop offset="1" stop-color="#9c6f2b"/>
+    </linearGradient>
+    <linearGradient id="gCream" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#fbf3dc"/><stop offset="1" stop-color="#d9c79c"/>
+    </linearGradient>
+    <linearGradient id="gAmber" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#fff0b8"/><stop offset="1" stop-color="#ffc648"/>
+    </linearGradient>
+    <linearGradient id="gSky" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#91a4d2"/><stop offset=".5" stop-color="#adbde0"/>
+      <stop offset=".85" stop-color="#d3dbe6"/><stop offset="1" stop-color="#dfe2e2"/>
+    </linearGradient>
+    <linearGradient id="gSnow" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#f7fafc"/><stop offset="1" stop-color="#cfdaea"/>
+    </linearGradient>
+    <linearGradient id="gGloss" x1="0" y1="0" x2="1" y2=".7">
+      <stop offset="0" stop-color="#fff" stop-opacity=".11"/><stop offset=".32" stop-color="#fff" stop-opacity=".03"/>
+      <stop offset=".33" stop-color="#fff" stop-opacity="0"/>
+    </linearGradient>
+    <radialGradient id="gGlow"><stop offset="0" stop-color="#ffd670" stop-opacity=".9"/><stop offset="1" stop-color="#ffd670" stop-opacity="0"/></radialGradient>
+    <path id="lcdShape" d="M240,586 V222 C250,104 430,40 640,40 S1030,104 1040,222 V586 Q1040,602 1024,602 H256 Q240,602 240,586 Z"/>
+    <clipPath id="lcdClip"><use href="#lcdShape"/></clipPath>
+    <!-- the small offset shadow under every lit segment -->
+    <filter id="segShadow" x="-2%" y="-2%" width="104%" height="104%">
+      <feOffset in="SourceAlpha" dx="3.5" dy="4.5" result="o"/>
+      <feFlood flood-color="#1c2352" flood-opacity=".2"/><feComposite in2="o" operator="in" result="s"/>
+      <feMerge><feMergeNode in="s"/><feMergeNode in="SourceGraphic"/></feMerge>
+    </filter>
+    <g id="figs"></g>
+  </defs>
+
+  <!-- ===== Device body: an observatory-shaped instrument ===== -->
+  <g id="body">
+    <ellipse cx="640" cy="706" rx="600" ry="12" fill="#000" opacity=".35"/>
+    <path d="M92,704 H176 L170,714 H98 Z M1104,704 H1188 L1182,714 H1110 Z" fill="#6f4d1d"/>
+    <path id="shell" d="M84,706 Q36,706 36,658 V360 Q36,312 84,307 L170,297 Q193,294 197,268 C214,112 402,7 640,7 C878,7 1066,112 1083,268 Q1087,294 1110,297 L1196,307 Q1244,312 1244,360 V658 Q1244,706 1196,706 Z"
+      fill="url(#gBody)" stroke="#0e1030" stroke-width="3"/>
+    <path d="M50,652 V362 Q50,326 86,321 L176,311 Q206,307 210,272 C228,124 410,20 640,20 C870,20 1052,124 1070,272 Q1074,307 1104,311 L1194,321 Q1230,326 1230,362 V652"
+      fill="none" stroke="#8189da" stroke-width="1.6" opacity=".5"/>
+    <!-- brass bezel with a graduated arc -->
+    <use href="#lcdShape" fill="#0d0f2b" stroke="#0d0f2b" stroke-width="28"/>
+    <use href="#lcdShape" fill="none" stroke="url(#gBrass)" stroke-width="24"/>
+    <use href="#lcdShape" fill="none" stroke="#11132f" stroke-width="7"/>
+    <g id="ticks" stroke="#4d3410" stroke-width="1.3"></g>
+    <!-- wing name plates -->
+    <g>
+      <rect x="58" y="328" width="160" height="72" rx="10" fill="#1a1d4b" stroke="url(#gBrass)" stroke-width="2.5"/>
+      <text x="138" y="361" text-anchor="middle" font-size="30" font-weight="700" fill="#f3dc9d" textLength="124" lengthAdjust="spacingAndGlyphs">COMET</text>
+      <text x="138" y="389" text-anchor="middle" font-size="30" font-weight="700" fill="#f3dc9d" textLength="124" lengthAdjust="spacingAndGlyphs">RELAY</text>
+      <circle cx="68" cy="337" r="2.2" fill="#d2a552"/><circle cx="208" cy="337" r="2.2" fill="#d2a552"/>
+      <circle cx="68" cy="391" r="2.2" fill="#d2a552"/><circle cx="208" cy="391" r="2.2" fill="#d2a552"/>
+    </g>
+    <g>
+      <rect x="1062" y="328" width="160" height="72" rx="10" fill="#1a1d4b" stroke="url(#gBrass)" stroke-width="2.5"/>
+      <!-- quartz crystal emblem -->
+      <g transform="translate(1142,353) scale(.9)" stroke="#f3dc9d" stroke-width="1.8" fill="none" stroke-linejoin="round">
+        <path d="M0,-18 L8,-9 V9 L0,17 L-8,9 V-9 Z M-8,-9 L0,-4 L8,-9 M0,-4 V17"/>
+        <path d="M-14,-3 L-9,3 V12 L-14,16 L-19,12 V3 Z M14,-3 L19,3 V12 L14,16 L9,12 V3 Z" opacity=".75"/>
+      </g>
+      <text x="1142" y="391" text-anchor="middle" font-size="18" font-weight="700" fill="#f3dc9d" textLength="138" lengthAdjust="spacingAndGlyphs">QUARTZETTE</text>
+    </g>
+    <g font-size="14" fill="#a9aee6" letter-spacing="2" text-anchor="middle"><text x="138" y="421">MOVE</text><text x="1142" y="421">DISH</text></g>
+    <!-- score plate and speaker -->
+    <g font-size="15" fill="#e9d6a2">
+      <text x="138" y="613" text-anchor="middle" font-size="14" fill="#a9aee6" letter-spacing="2">SCORE</text>
+      <text x="66" y="634">RELAY</text><text x="210" y="634" text-anchor="end">1</text>
+      <text x="66" y="655">STAR GATE</text><text x="210" y="655" text-anchor="end">3</text>
+      <text x="66" y="676" textLength="116" lengthAdjust="spacingAndGlyphs">CONSTELLATION</text><text x="210" y="676" text-anchor="end">10</text>
+    </g>
+    <g id="speaker" fill="#0c0e28"></g>
+  </g>
+
+  <!-- ===== Controls ===== -->
+  <g id="controls">
+    <g transform="translate(138,509)">
+      <circle r="79" fill="#0f1130"/><circle r="74" fill="none" stroke="url(#gBrass)" stroke-width="9"/>
+      <g class="dial" stroke="#4d3410" stroke-width="1.2"></g>
+      <g class="btn" data-key="ArrowLeft" role="button" aria-label="Move left (Left arrow or A)">
+        <circle class="glow" cx="-34" r="58" fill="url(#gGlow)"/>
+        <g class="face"><path class="cap" d="M-4,-63 A63,63 0 0 0 -4,63 Z"/>
+        <path class="glyph" d="M-52,0 L-30,-17 V-7 H-14 V7 H-30 V17 Z"/><text class="letter" x="-24" y="42" font-size="21" text-anchor="middle">A</text></g>
+      </g>
+      <g class="btn" data-key="ArrowRight" role="button" aria-label="Move right (Right arrow or D)">
+        <circle class="glow" cx="34" r="58" fill="url(#gGlow)"/>
+        <g class="face"><path class="cap" d="M4,-63 A63,63 0 0 1 4,63 Z"/>
+        <path class="glyph" d="M52,0 L30,-17 V-7 H14 V7 H30 V17 Z"/><text class="letter" x="24" y="42" font-size="21" text-anchor="middle">D</text></g>
+      </g>
+    </g>
+    <g transform="translate(1142,509)">
+      <circle r="79" fill="#0f1130"/><circle r="74" fill="none" stroke="url(#gBrass)" stroke-width="9"/>
+      <g class="dial" stroke="#4d3410" stroke-width="1.2"></g>
+      <g class="btn" data-key="ArrowUp" role="button" aria-label="Raise the dish (Up arrow or W)">
+        <circle class="glow" cy="-34" r="58" fill="url(#gGlow)"/>
+        <g class="face"><path class="cap" d="M-63,-4 A63,63 0 0 1 63,-4 Z"/>
+        <path class="glyph" d="M0,-54 L17,-33 H7 V-15 H-7 V-33 H-17 Z"/><text class="letter" x="34" y="-16" font-size="21" text-anchor="middle">W</text></g>
+      </g>
+      <g class="btn" data-key="ArrowDown" role="button" aria-label="Lower the dish (Down arrow or S)">
+        <circle class="glow" cy="34" r="58" fill="url(#gGlow)"/>
+        <g class="face"><path class="cap" d="M-63,4 A63,63 0 0 0 63,4 Z"/>
+        <path class="glyph" d="M0,54 L17,33 H7 V15 H-7 V33 H-17 Z"/><text class="letter" x="34" y="30" font-size="21" text-anchor="middle">S</text></g>
+      </g>
+    </g>
+    <g id="small"></g>
+  </g>
+
+  <!-- ===== The screen ===== -->
+  <g clip-path="url(#lcdClip)">
+    <rect x="236" y="36" width="808" height="570" fill="url(#gSky)"/>
+    <g id="scenery"></g>
+    <g id="ghost"></g>
+    <g id="lit" filter="url(#segShadow)"></g>
+    <path d="M240,602 V222 C250,104 430,40 640,40 S1030,104 1040,222 V602 Z" fill="url(#gGloss)" pointer-events="none"/>
+    <use href="#lcdShape" fill="none" stroke="#0d1030" stroke-opacity=".35" stroke-width="10"/>
+  </g>
+</svg>
+
+<div id="help" role="dialog" aria-label="How to play Comet Relay" hidden>
+  <h1>Comet Relay</h1>
+  <p class="sub">Comets are falling on the mountain. PIVOT rolls under them and springs them back up to the star gate.</p>
+  <div class="rules">
+    <div class="rule"><svg viewBox="-50 -127 100 130"><use href="#pv0ok"/></svg><p><b>Dish low: short hop.</b> The comet lands 1 station further on.</p></div>
+    <div class="rule"><svg viewBox="-50 -138 100 141"><use href="#pv1ok"/></svg><p><b>Dish raised: long hop.</b> The comet lands 2 stations further on, passing high over the one between.</p></div>
+    <div class="rule"><svg viewBox="-46 -46 92 92"><use href="#gate"/><use href="#c0top" transform="scale(.8)"/></svg><p><b>Star gate.</b> A long hop that passes through the gate scores 3 and lights a star. Arrows count down before the gate moves.</p></div>
+    <div class="rule"><svg viewBox="-60 -50 120 92"><use href="#art0"/><use href="#cl0"/></svg><p><b>Constellations.</b> Light every star for 10 points. Finish all four for 25 more and a fresh sky.</p></div>
+    <div class="rule"><svg viewBox="-46 -46 92 92"><use href="#tail" transform="rotate(-40)"/><use href="#c2bye"/></svg><p><b>Rail ends.</b> A hop past either end flies off safely: no miss, but no star.</p></div>
+    <div class="rule"><svg viewBox="-46 -46 92 92"><use href="#c3up"/></svg><p><b>Game B: boulders.</b> Too heavy for the dish, they always hop short. 2 points a relay. The gate moves twice as often.</p></div>
+  </div>
+  <div class="keys">
+    <span><kbd>&larr;</kbd> <kbd>&rarr;</kbd> or <kbd>A</kbd> <kbd>D</kbd> move</span>
+    <span><kbd>&uarr;</kbd> <kbd>&darr;</kbd> or <kbd>W</kbd> <kbd>S</kbd> dish up, down</span>
+    <span><kbd>1</kbd> Game A</span><span><kbd>2</kbd> Game B</span>
+    <span><kbd>P</kbd> or <kbd>Esc</kbd> pause</span><span><kbd>R</kbd> restart &nbsp; <kbd>T</kbd> clock</span>
+    <span><kbd>M</kbd> sound</span><span><kbd>H</kbd> or <kbd>?</kbd> help</span>
+  </div>
+  <p class="close">Three misses end the game. At 200 and 500 points misses are cleared; with none to clear, points count double until your next miss.</p>
+</div>
+<div id="live" aria-live="polite"></div>
+</div>
+
+<script>
+"use strict";
+/* =====================================================================
+   CORE: the rules. No drawing, no clock, no Math.random: only a plain
+   state object, a seeded random source and discrete steps.
+
+   Every comet always knows its next landing (station, step). All landings
+   in the air obey one rule: two landings are at least as many steps apart
+   as the stations between them. PIVOT needs one key press per station, so
+   one press per step is always enough and no situation is impossible.
+   If a hop would break the rule, the comet hangs at the top of its arc
+   until the landing fits.
+   ===================================================================== */
+const Core = (() => {
+  const N = 5, WARN = 6;                       // stations; steps of warning before the gate moves
+  const SKY = [5, 6, 6, 7];                    // stars in each constellation
+  const PTS = { relay: 1, heavy: 2, gate: 3, chart: 10, sky: 25 };
+
+  /* seeded random (mulberry32); the state is one integer kept in s.rng */
+  function rnd(s) {
+    let t = s.rng = (s.rng + 0x6D2B79F5) | 0;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  }
+
+  /* Difficulty: rises inside each hundred, eases when a new hundred starts, levels off after 700. */
+  function level(s) {
+    const h = Math.floor(s.total / 100), p = (s.total % 100) / 100;
+    return Math.min(6.6, h) + p * 2.6 + (s.mode === 'B' ? 1.2 : 0);
+  }
+  const stepMs = s => Math.round(460 - 21 * level(s));
+  const maxLive = s => { const L = level(s); return L < .1 ? 1 : L < 2 ? 2 : L < 6 ? 3 : 4; };
+  const gap = s => Math.max(3, Math.round(8 - .55 * level(s)));
+  function gateStay(s) {
+    return s.mode === 'B' ? 15 + Math.floor(rnd(s) * 6) : 30 + Math.floor(rnd(s) * 9);
+  }
+
+  /* ---- Paths. A node is one pre-drawn comet position. Side R is right of a station, L is left. ---- */
+  const side = d => d > 0 ? 'R' : 'L';
+  const inside = i => i >= 0 && i < N;
+  /* hop from station i, direction d, 1 or 2 stations -> { nodes, land, apex (index that may be held) } */
+  function hopPath(i, d, len) {
+    const j = i + d * len, out = side(d), back = side(-d);
+    if (!inside(i + d)) return { nodes: [out + '1_' + i, 'K2' + out, 'K1' + out, 'C' + out], land: null, apex: 1 };
+    if (len === 1) return { nodes: [out + '1_' + i, 'M_' + Math.min(i, j), back + '1_' + j], land: j, apex: 1 };
+    if (!inside(j)) return { nodes: [out + '1_' + i, out + '2_' + i, 'G_' + (i + d), 'C' + out], land: null, apex: 2 };
+    return { nodes: [out + '1_' + i, out + '2_' + i, 'G_' + (i + d), back + '2_' + j, back + '1_' + j], land: j, apex: 2 };
+  }
+  /* way in from the left (d=1) or right (d=-1) corner to the first or second station on that side */
+  function entryPath(d, second) {
+    const a = side(-d), first = d > 0 ? 0 : N - 1, j = first + (second ? d : 0);
+    return { land: j, apex: 0, nodes: second ? ['C' + a, 'G_' + first, a + '2_' + j, a + '1_' + j]
+                                             : ['C' + a, 'K1' + a, 'K2' + a, a + '1_' + j] };
+  }
+
+  /* ---- Scheduling ---- */
+  /* steps needed between two landings */
+  function needGap(a, b) {
+    if (a.land === b.land) return a.dir === b.dir ? 2 : 3;
+    return Math.abs(a.land - b.land);
+  }
+  const nodeAt = (c, t) => { const k = t - c.t0; return k < 0 ? c.trail[0] : k < c.trail.length ? c.trail[k] : null; };
+
+  /* Fit a path into the timetable. Returns the trail (one node per step) with the shortest hang time. */
+  function fit(s, c, path, t0, maxDelay) {
+    const others = s.comets.filter(o => o !== c && o.st === 'air');
+    for (const strict of [true, false]) {               // first also avoid two comets on one position
+      for (let D = 0; D <= maxDelay; D++) {
+        for (let h1 = 0; h1 <= Math.min(D, path.apex ? 2 : 0); h1++) {
+          const trail = [];
+          path.nodes.forEach((n, k) => {
+            const extra = (k === 0 ? (path.apex ? h1 : D) : 0) + (k === path.apex && k ? D - h1 : 0);
+            for (let e = 0; e <= extra; e++) trail.push(n);
+          });
+          const at = path.land === null ? null : t0 + trail.length;
+          const me = { land: path.land, dir: c.dir };
+          let ok = true;
+          for (const o of others) {
+            if (at !== null && o.landAt !== null && Math.abs(at - o.landAt) < needGap(me, o)) { ok = false; break; }
+            if (strict && trail.some((n, k) => nodeAt(o, t0 + k) === n)) { ok = false; break; }
+          }
+          if (ok) return { trail, landAt: at, held: D, strict };
+        }
+      }
+    }
+    return null;
+  }
+
+  /* ---- State ---- */
+  function create(seed, mode) {
+    const s = {
+      mode: mode === 'B' ? 'B' : 'A', rng: seed | 0, t: 0, total: 0, misses: 0, double: false,
+      phase: 'play',                                    // play | miss | over
+      pivot: { x: 2, dish: 0, face: 1 },
+      comets: [], seq: 0, spawnIn: 1, lastDir: 0,
+      gate: { pos: 2, next: null, timer: 0 },
+      chart: { cur: 0, lit: 0 },
+      miss: null, gateFx: null, chartFx: null, bonusFx: 0,
+      stats: { relays: 0, gates: 0, exits: 0, held: 0, overlaps: 0, spawned: 0, skies: 0 }
+    };
+    s.gate.timer = gateStay(s) + 6;
+    s.gate.pos = 1 + Math.floor(rnd(s) * 3);
+    return s;
+  }
+
+  function add(s, n, ev) {
+    const old = s.total;
+    s.total += s.double ? 2 * n : n;
+    for (const mark of [200, 500]) {                    // once in every lap of 1000
+      if (Math.floor((old - mark) / 1000) !== Math.floor((s.total - mark) / 1000)) {
+        if (s.misses) s.misses = 0; else s.double = true;
+        s.bonusFx = s.t + 6;
+        ev.push('bonus');
+      }
+    }
+  }
+
+  /* PIVOT is under a landed comet: it is safe now. The hop is chosen when it leaves the dish. */
+  function tryCatch(s, ev) {
+    const c = s.comets.find(o => o.st === 'dish' && !o.caught && o.land === s.pivot.x);
+    if (!c) return;
+    c.caught = true;
+    s.stats.relays++;
+    add(s, c.heavy ? PTS.heavy : PTS.relay, ev);
+    ev.push(c.heavy ? 'heavy' : 'catch');
+  }
+
+  function launch(s, c, t0, ev) {
+    const len = c.heavy ? 1 : s.pivot.dish ? 2 : 1;
+    const path = hopPath(c.land, c.dir, len), g = c.land + c.dir;
+    /* A comet sent at an open gate is certain to get in: the gate waits for it. */
+    c.toGate = !c.heavy && len === 2 && g === s.gate.pos && s.gate.timer > 0;
+    if (c.toGate) { path.nodes.length = 3; path.land = null; }
+    c.from = c.land;
+    const f = fit(s, c, path, t0, 16);
+    c.st = 'air'; c.caught = false; c.t0 = t0;
+    c.trail = f.trail; c.land = path.land; c.landAt = f.landAt;
+    s.stats.held = Math.max(s.stats.held, f.held);
+    if (!f.strict) s.stats.overlaps++;
+    ev.push(len === 2 ? 'long' : 'short');
+  }
+
+  /* One player input: 'L' 'R' 'U' 'D'. */
+  function input(s, a) {
+    const ev = [], p = s.pivot;
+    if (s.phase !== 'play') return ev;
+    if (a === 'U' || a === 'D') {
+      const d = a === 'U' ? 1 : 0;
+      if (d !== p.dish) { p.dish = d; ev.push('dish'); }
+      return ev;
+    }
+    const d = a === 'L' ? -1 : 1, x = p.x + d;
+    p.face = d;
+    if (!inside(x)) return ev;
+    const c = s.comets.find(o => o.st === 'dish' && o.caught);
+    if (c) launch(s, c, s.t + 1, ev);                   // rolling away lets go of the comet at once
+    p.x = x;
+    ev.push('move');
+    tryCatch(s, ev);
+    return ev;
+  }
+
+  function enterGate(s, c, ev) {
+    s.comets.splice(s.comets.indexOf(c), 1);
+    s.stats.gates++;
+    s.gateFx = { pos: s.gate.pos, until: s.t + 2, kind: c.kind, dir: c.dir };
+    add(s, PTS.gate, ev);
+    ev.push('gate');
+    const ch = s.chart;
+    if (++ch.lit >= SKY[ch.cur]) {
+      s.chartFx = { id: ch.cur, until: s.t + 9 };
+      add(s, PTS.chart, ev);
+      ev.push('chart');
+      ch.lit = 0;
+      if (++ch.cur >= SKY.length) {
+        ch.cur = 0; s.stats.skies++;
+        s.chartFx.all = true;
+        add(s, PTS.sky, ev);
+        ev.push('sky');
+      }
+    }
+  }
+  const atGate = (s, c) => c.st === 'air' && !c.heavy && s.t >= c.t0 && nodeAt(c, s.t) === 'G_' + s.gate.pos;
+
+  function spawn(s, ev) {
+    if (s.spawnIn > 0 && --s.spawnIn > 0) return;
+    const live = s.comets.filter(c => c.st === 'dish' || c.landAt !== null);
+    if (live.length >= maxLive(s)) return;
+    const heavy = s.mode === 'B' && s.stats.spawned > 1 && live.filter(c => c.heavy).length < 2 && rnd(s) < .34;
+    const d0 = rnd(s) < (s.lastDir > 0 ? .35 : s.lastDir < 0 ? .65 : .5) ? 1 : -1;
+    const kind = heavy ? 3 : Math.floor(rnd(s) * 3), second0 = rnd(s) < .36;
+    for (const d of [d0, -d0]) for (const second of [second0, !second0]) {
+      const path = entryPath(d, second);
+      /* a normal comet may only skip the first station if the gate is still ahead of it */
+      if (second && !heavy && (s.gate.pos - path.land) * d < 1) continue;
+      const c = { id: ++s.seq, kind, heavy, dir: d, st: 'air', caught: false, t0: s.t, toGate: false, from: null };
+      const f = fit(s, c, path, s.t, 0);
+      if (!f || !f.strict) continue;
+      c.trail = f.trail; c.landAt = f.landAt; c.land = path.land;
+      s.comets.push(c);
+      s.stats.spawned++;
+      s.lastDir = d;
+      s.spawnIn = gap(s) + Math.floor(rnd(s) * 3);
+      ev.push('spawn');
+      return;
+    }
+  }
+
+  /* One tick of the game. Returns the events that happened (for sound and flashes). */
+  function step(s) {
+    const ev = [];
+    if (s.phase === 'over') return ev;
+    if (s.phase === 'miss') {                           // everything freezes while the dust settles
+      if (--s.miss.timer <= 0) {
+        if (s.misses >= 3) { s.phase = 'over'; ev.push('over'); }
+        else { s.phase = 'play'; s.miss = null; s.spawnIn = Math.max(s.spawnIn, 3); }
+      }
+      return ev;
+    }
+    s.t++;
+    /* 1. comets that landed last step either spring off or crash */
+    for (const c of s.comets.filter(c => c.st === 'dish')) {
+      if (c.caught) launch(s, c, s.t, ev);
+      else {
+        s.comets.splice(s.comets.indexOf(c), 1);
+        s.misses++; s.double = false;
+        s.phase = 'miss';
+        s.miss = { station: c.land, kind: c.kind, dir: c.dir, timer: 11 };
+        ev.push('miss');
+      }
+    }
+    /* 2. move */
+    let moved = false, near = false;
+    for (const c of s.comets.slice()) {
+      if (c.st !== 'air') continue;
+      if (c.landAt === s.t) { c.st = 'dish'; c.caught = false; ev.push('land'); }
+      else if (atGate(s, c)) enterGate(s, c, ev);
+      else if (c.landAt === null && s.t - c.t0 >= c.trail.length) {
+        s.comets.splice(s.comets.indexOf(c), 1); s.stats.exits++;
+      } else { moved = true; if (c.landAt === s.t + 1) near = true; }
+    }
+    /* 3. the gate */
+    const g = s.gate;
+    g.timer--;
+    if (g.timer === WARN) { g.next = g.pos === 2 ? (rnd(s) < .5 ? 1 : 3) : 2; ev.push('warn'); }
+    if (g.timer <= 0 && !s.comets.some(c => c.toGate)) {
+      g.pos = g.next; g.next = null; g.timer = gateStay(s);
+      ev.push('gatemove');
+      for (const c of s.comets.slice()) if (atGate(s, c)) enterGate(s, c, ev);
+    } else if (g.next !== null) ev.push('count');
+    /* 4. PIVOT, new comets */
+    if (s.phase === 'play') { tryCatch(s, ev); spawn(s, ev); }
+    if (moved) ev.push(near ? 'tickNear' : 'tick');
+    return ev;
+  }
+
+  /* A careful player: at most one station per step. Used for the demo and for the survival tests. */
+  function bot(s) {
+    const out = [], p = s.pivot;
+    if (s.phase !== 'play') return out;
+    const want = c => {                                 // dish position that brings this comet to the gate
+      if (c.heavy) return p.dish;
+      const g = s.gate.timer > 0 || s.gate.next === null ? s.gate.pos : s.gate.next;
+      return (g - c.dir - c.land) * c.dir === 1 ? 0 : 1;
+    };
+    const held = s.comets.find(c => c.st === 'dish' && c.caught);
+    if (held && want(held) !== p.dish) out.push(want(held) ? 'U' : 'D');
+    const next = s.comets.filter(c => c.landAt !== null && !(c.st === 'dish' && c.caught)).sort((a, b) => a.landAt - b.landAt)[0];
+    if (next && next.land !== p.x) out.push(next.land < p.x ? 'L' : 'R');
+    return out;
+  }
+
+  /* The fairness rule, as a check: null, or the pair of comets that breaks it. */
+  function unfair(s) {
+    const a = s.comets.filter(c => c.landAt !== null).sort((x, y) => x.landAt - y.landAt);
+    for (let i = 0; i < a.length; i++) for (let j = i + 1; j < a.length; j++) {
+      if (a[j].landAt - a[i].landAt < Math.max(1, Math.abs(a[i].land - a[j].land))) return [a[i], a[j]];
+    }
+    return null;
+  }
+  return { N, WARN, SKY, PTS, create, step, input, bot, level, stepMs, maxLive, nodeAt, unfair };
+})();
+
+/* =====================================================================
+   GEOMETRY of the screen: where every comet position is drawn.
+   ===================================================================== */
+const SX = [350, 495, 640, 785, 930];                   // stations
+const RY = [550, 539.5, 536, 539.5, 550];               // rail height at each station
+const LEAN = [-5, -2.5, 0, 2.5, 5];                     // PIVOT leans with the curve of the rail
+const GY = 234;                                         // height of the gate and of a long hop
+const NODE = {};
+for (let i = 0; i < 5; i++) {
+  NODE['R1_' + i] = [SX[i] + 31, RY[i] - 166]; NODE['L1_' + i] = [SX[i] - 31, RY[i] - 166];
+  if (i < 4) { NODE['R2_' + i] = [SX[i] + 51, 304]; NODE['M_' + i] = [SX[i] + 72.5, 350]; }
+  if (i > 0) NODE['L2_' + i] = [SX[i] - 51, 304];
+  NODE['G_' + i] = [SX[i], i % 4 ? GY : GY + 14];   // the outer two sit under a constellation name
+}
+Object.assign(NODE, { K2R: [996, 334], K1R: [1008, 280], CR: [1010, 228], K2L: [284, 334], K1L: [272, 280], CL: [270, 228] });
+const landY = (i, dish) => RY[i] - (dish ? 144 : 117);
+
+/* =====================================================================
+   DRAWING. Every figure is a <g> in <defs>; the screen shows it with <use>.
+   ===================================================================== */
+const $ = id => document.getElementById(id);
+const INK = 'var(--ink)', HI = 'var(--hi)';
+const use = (id, x, y, more = '') => `<use href="#${id}" transform="translate(${x},${y})${more}"/>`;
+
+/* --- comets: four characters, six moods --- */
+const COMET_BODY = [
+  /* Pip: round with a tuft */
+  `<path d="M-9,-13 L-11,-24 L-3,-17 L2,-28 L7,-17 L15,-22 L14,-10Z"/><circle r="17"/>`,
+  /* Fizz: a fluffy one */
+  Array.from({ length: 9 }, (_, k) => `<circle cx="${(13.5 * Math.cos(k * .698)).toFixed(1)}" cy="${(13.5 * Math.sin(k * .698)).toFixed(1)}" r="6.6"/>`).join('') + `<circle r="14"/>`,
+  /* Jot: a drop with a curl and a single eye */
+  `<path d="M9,-28 C0,-27 1,-19 6,-17 C15,-14 19,-6 19,2 C19,12 10,18.5 0,18.5 C-10,18.5 -19,12 -19,2 C-19,-10 -9,-13 -5,-19 C-2,-25 2,-30 9,-28Z"/>`,
+  /* Boulder (Game B): angular and much bigger */
+  `<path d="M-23,-8 L-14,-22 L4,-25 L20,-17 L25,1 L18,18 L2,24 L-16,20 L-25,6Z"/>
+   <path d="M-23,-8 L-12,-10 L-14,-22 M-12,-10 L-17,8 L-25,6 M-17,8 L-16,20 M20,-17 L15,-11 L25,1" fill="none" stroke="${HI}" stroke-width="1.5"/>`
+];
+const eye = (x, y, r, px, py) => `<ellipse cx="${x}" cy="${y}" rx="${r}" ry="${r * 1.18}" fill="${HI}"/><circle cx="${x + px}" cy="${y + py}" r="${r * .5}" fill="${INK}"/>`;
+const line = (d, w = 2.2) => `<path d="${d}" fill="none" stroke="${HI}" stroke-width="${w}" stroke-linecap="round" stroke-linejoin="round"/>`;
+function face(k, mood) {
+  const one = k === 2, heavy = k === 3;
+  const eyes = one ? [[4, -2, 7]] : heavy ? [[-3, -1, 4.6], [10, -1, 4.6]] : [[-3, -4, 5], [9, -4, 5]];
+  let o = '';
+  const all = f => eyes.map(f).join('');
+  if (mood === 'up') o += all(([x, y, r]) => eye(x, y, r, 1.2, -1.8));
+  if (mood === 'top') o += one ? eye(4, -2, 7, 2, 0) : all(([x, y, r], i) => i ? line(`M${x - 4},${y + 1} Q${x},${y - 5} ${x + 4},${y + 1}`) : eye(x, y, r, 1.6, 0));
+  if (mood === 'bye') o += all(([x, y, r]) => line(`M${x - r},${y + 1} Q${x},${y - r - 1} ${x + r},${y + 1}`));
+  if (mood === 'down') o += all(([x, y, r]) => eye(x, y, r, .8, 2));
+  if (mood === 'dish') o += all(([x, y, r], i) => line(i || one ? `M${x + 3.5},${y - 4} L${x - 3},${y} L${x + 3.5},${y + 4}` : `M${x - 3.5},${y - 4} L${x + 3},${y} L${x - 3.5},${y + 4}`));
+  if (mood === 'crash') o += all(([x, y, r]) => line(`M${x - 3.6},${y - 3.6} L${x + 3.6},${y + 3.6} M${x + 3.6},${y - 3.6} L${x - 3.6},${y + 3.6}`));
+  if (heavy && mood !== 'crash') o += `<path d="M-10,-9 L1,-5 L1,-1.5 L-10,-5Z M17,-9 L6,-5 L6,-1.5 L17,-5Z" fill="${INK}"/>` + line('M-9,-9 L1,-5 M16,-9 L6,-5', 1.4);
+  const my = one ? 10 : heavy ? 10 : 6;
+  if (mood === 'up' || mood === 'bye') o += heavy ? line(`M-3,${my + 2} Q4,${my - 2} 10,${my + 2}`) : `<path d="M-2,${my - 1} Q4,${my + 1} 10,${my - 1} Q9,${my + 7} 4,${my + 7} Q-1,${my + 7} -2,${my - 1}Z" fill="${HI}"/>`;
+  if (mood === 'top') o += line(heavy ? `M-3,${my + 1} H10` : `M-1,${my} Q4,${my + 6} 9,${my}`);
+  if (mood === 'down') o += heavy ? line(`M-3,${my + 2} Q4,${my - 2} 10,${my + 2}`) : `<ellipse cx="4" cy="${my + 3}" rx="3" ry="3.8" fill="${HI}"/>`;
+  if (mood === 'dish' || mood === 'crash') o += line(`M-2,${my + 2} L1,${my} L4,${my + 3} L7,${my} L10,${my + 2}`, 1.9);
+  return o;
+}
+const TAIL = `<path d="M-11,-13 C-20,-15 -27,-14 -36,-17 C-29,-9 -23,-7 -15,-6Z M-14,-4.5 C-26,-6 -35,-3 -46,0 C-35,3 -26,6 -14,4.5Z M-11,13 C-20,15 -27,14 -36,17 C-29,9 -23,7 -15,6Z" fill="${INK}"/>`;
+
+/* --- PIVOT: one wheel, a spring neck and a dish. dish 0 = low, 1 = raised --- */
+function pivotFig(dish, mood) {
+  const up = dish ? 27 : 0, sq = mood === 'boing' || mood === 'strain' ? 5 : 0;
+  const top = -100 - up + sq, tilt = mood === 'dizzy' ? 24 : 0;
+  let o = `<circle cy="-19" r="19"/><circle cy="-19" r="13" fill="none" stroke="${HI}" stroke-width="2"/>`;
+  for (let k = 0; k < 5; k++) { const a = k * 1.2566 + .3; o += line(`M${(4 * Math.cos(a)).toFixed(1)},${(-19 + 4 * Math.sin(a)).toFixed(1)} L${(12 * Math.cos(a)).toFixed(1)},${(-19 + 12 * Math.sin(a)).toFixed(1)}`, 1.7); }
+  o += `<circle cy="-19" r="3.4" fill="${HI}"/>`;
+  /* neck spring, drawn before the body so that it grows out of the head */
+  const n = dish ? 4 : 2, y0 = -83, y1 = top + 13; let z = `M0,${y0}`;
+  for (let k = 1; k < n * 2; k++) z += ` L${k % 2 ? 8 : -8},${(y0 + (y1 - y0) * k / (n * 2)).toFixed(1)}`;
+  o += `<path d="${z} L0,${y1}" fill="none" stroke="${INK}" stroke-width="3" stroke-linejoin="round"/>`;
+  /* arms */
+  const arm = d => `<path d="${d}" fill="none" stroke="${INK}" stroke-width="5" stroke-linecap="round"/>`;
+  const hand = (x, y) => `<circle cx="${x}" cy="${y}" r="4.6"/>`;
+  if (mood === 'dizzy') o += arm('M-26,-60 Q-42,-62 -44,-78') + hand(-44, -80) + arm('M26,-58 Q42,-54 44,-40') + hand(44, -38);
+  else if (dish) o += arm(`M-25,-60 Q-40,-72 -25,${top + 14}`) + hand(-24, top + 12) + arm(`M25,-60 Q40,-72 25,${top + 14}`) + hand(24, top + 12);
+  else o += arm('M-26,-60 Q-41,-55 -35,-43') + hand(-34, -41) + arm('M26,-60 Q41,-55 35,-43') + hand(34, -41);
+  /* squat body with a mudguard over the wheel */
+  o += `<path d="M-24,-33 Q-32,-44 -30,-60 Q-27,-83 0,-85 Q27,-83 30,-60 Q32,-44 24,-33 Q14,-41 0,-41 Q-14,-41 -24,-33Z" stroke="${HI}" stroke-width="1.6"/>`;
+  /* goggles and mouth, looking to the right */
+  if (mood === 'ok') o += [-5, 13].map(x => `<circle cx="${x}" cy="-69" r="8.2" fill="${HI}"/><circle cx="${x + 2.4}" cy="-71" r="4"/><circle cx="${x + 3.7}" cy="-72.6" r="1.3" fill="${HI}"/>`).join('') + line('M-1,-57.5 Q5,-54 11,-57.5', 2);
+  if (mood === 'boing') o += line('M-12,-67 Q-5,-76 2,-67 M7,-67 Q14,-76 21,-67', 2.8) + `<path d="M-2,-60 H12 Q11,-53.5 5,-53.5 Q-1,-53.5 -2,-60Z" fill="${HI}"/>`;
+  if (mood === 'strain') o += line('M-12,-73 L-2,-68 L-12,-63 M22,-73 L12,-68 L22,-63', 2.6) + line('M-2,-57 l3.5,-2 3.5,2.4 3.5,-2.4 3.5,2', 2);
+  if (mood === 'dizzy') o += line('M-11,-74 L-1,-64 M-1,-74 L-11,-64 M9,-74 L19,-64 M19,-74 L9,-64', 2.8) + line('M-3,-56 Q1,-60 5,-56.5 T13,-57', 2);
+  /* belt with two lamps: one lit = hops one station, two lit = hops two */
+  o += line('M-29,-53 Q0,-48 29,-53', 1.2);
+  o += [-23, 5].map((x, i) => `<rect x="${x}" y="-49" width="18" height="4.6" rx="2.3" transform="rotate(${i ? -5 : 5} ${x + 9} -47)" fill="${i <= dish ? HI : 'none'}" stroke="${HI}" stroke-width="1.2"/>`).join('');
+  /* dish */
+  o += `<g transform="translate(0,${top}) rotate(${tilt})"><path d="M-36,-7 Q-30,12 -8,15 H8 Q30,12 36,-7 Q0,8 -36,-7Z"/><circle cx="-35" cy="-7" r="3.6"/><circle cx="35" cy="-7" r="3.6"/>${line('M-23,5 Q-15,10 -6,11', 1.6)}</g>`;
+  if (mood === 'boing' || mood === 'strain') o += `<path d="M-45,${top - 2} l-9,-5 M-44,${top + 8} l-10,2 M45,${top - 2} l9,-5 M44,${top + 8} l10,2" stroke="${INK}" stroke-width="3" stroke-linecap="round"/>`;
+  if (mood === 'dizzy') o += [[-22, -121], [2, -131], [26, -123]].map(([x, y]) => `<path d="M${x},${y - 6 - up} l1.8,4.2 4.2,1.8 -4.2,1.8 -1.8,4.2 -1.8,-4.2 -4.2,-1.8 4.2,-1.8Z"/>`).join('');
+  return o;
+}
+
+/* --- constellations: printed picture, stars in the order they light, and lines --- */
+const CHARTS = [
+  { name: 'THE UMBRELLA', at: [354, 147], stars: [[-38, 0], [0, -33], [38, 0], [0, 27], [15, 19]], lines: [[0, 1], [1, 2], [0, 2], [1, 3], [3, 4]],
+    art: 'M-38,0 Q-34,-32 0,-33 Q34,-32 38,0 Q28,-8 19,0 Q9,-8 0,0 Q-9,-8 -19,0 Q-28,-8 -38,0 M-19,0 Q-17,-22 0,-33 Q17,-22 19,0 M0,0 V25 Q0,33 8,33 Q15,32 15,19' },
+  { name: 'THE PAPER BOAT', at: [483, 116], stars: [[-43, 0], [-25, 27], [25, 27], [43, 0], [0, 3], [0, -31]], lines: [[0, 1], [1, 2], [2, 3], [3, 4], [4, 0], [4, 5], [5, 3]],
+    art: 'M-43,0 L-25,27 H25 L43,0 L0,3Z M-22,2 L0,-31 L22,2 M-48,33 q8,-6 16,0 t16,0 t16,0 t16,0 t16,0 t16,0' },
+  { name: 'THE LOST KEY', at: [797, 116], stars: [[-40, -3], [-26, -18], [-12, -3], [-26, 12], [40, -3], [40, 17]], lines: [[0, 1], [1, 2], [2, 3], [3, 0], [2, 4], [4, 5]],
+    art: 'M-12,-3 A14.5,15 0 1 1 -12,-3.1 M-19,-3 A7,7.5 0 1 1 -19,-3.1 M-12,-6 H43 V17 H36 V8 H31 V13 H25 V0 H-12' },
+  { name: 'THE SNAIL', at: [926, 147], stars: [[-8, 0], [6, -12], [-14, -26], [-36, -6], [-22, 20], [24, 24], [42, -8]], lines: [[0, 1], [1, 2], [2, 3], [3, 4], [4, 5], [5, 6]],
+    art: 'M-8,0 Q2,-2 0,-9 Q-6,-18 -18,-10 Q-26,2 -12,12 Q6,16 12,0 Q14,-22 -8,-28 Q-34,-26 -36,-2 Q-34,18 -16,20 M-44,25 Q-20,18 0,19 Q24,20 30,4 Q32,-8 42,-8 Q50,-5 47,6 Q42,26 20,27 H-44 M40,-9 L36,-24 M46,-7 L51,-21' }
+];
+const STAR = 'M0,-9 Q1.6,-1.6 9,0 Q1.6,1.6 0,9 Q-1.6,1.6 -9,0 Q-1.6,-1.6 0,-9Z';
+
+/* --- seven-segment digits, 30 x 46 --- */
+const SEG = {
+  a: 'M4,0 H26 L21,6 H9Z', b: 'M28,2 V21 L25,23 L22,19 V8Z', c: 'M28,44 V25 L25,23 L22,27 V38Z', d: 'M4,46 H26 L21,40 H9Z',
+  e: 'M2,44 V25 L5,23 L8,27 V38Z', f: 'M2,2 V21 L5,23 L8,19 V8Z', g: 'M7,20 H23 L26,23 L23,26 H7 L4,23Z'
+};
+const DIGIT = ['abcdef', 'bc', 'abged', 'abgcd', 'fgbc', 'afgcd', 'afgedc', 'abc', 'abcdefg', 'abcdfg'];
+const digit = (n, x, y, k = 1) => `<use href="#d${n}" transform="translate(${x},${y}) scale(${k}) skewX(-5)"/>`;
+
+function buildFigures() {
+  const g = (id, body, attr = '') => `<g id="${id}" ${attr}>${body}</g>`;
+  let o = g('tail', TAIL);
+  COMET_BODY.forEach((b, k) => ['up', 'top', 'bye', 'down', 'dish', 'crash'].forEach(m =>
+    o += g(`c${k}${m}`, `<g fill="${INK}">${b}</g>${face(k, m)}`)));
+  for (const d of [0, 1]) for (const m of ['ok', 'boing', 'strain', 'dizzy']) o += g(`pv${d}${m}`, pivotFig(d, m), `fill="${INK}"`);
+  /* star gate: an eight-pointed ring with an open middle */
+  let pts = '';
+  for (let k = 0; k < 16; k++) { const r = k % 2 ? 31 : k % 4 ? 37 : 44, a = k * Math.PI / 8; pts += `${k ? 'L' : 'M'}${(r * Math.sin(a)).toFixed(1)},${(-r * Math.cos(a)).toFixed(1)} `; }
+  o += g('gate', `<path fill-rule="evenodd" d="${pts}Z M24.5,0 A24.5,24.5 0 1 0 -24.5,0 A24.5,24.5 0 1 0 24.5,0Z"/>` +
+    Array.from({ length: 8 }, (_, k) => `<circle cx="${(29.5 * Math.sin(k * .7854)).toFixed(1)}" cy="${(-29.5 * Math.cos(k * .7854)).toFixed(1)}" r="2" fill="${HI}"/>`).join(''), `fill="${INK}"`);
+  o += g('gatenext', `<circle r="29" fill="none" stroke="${INK}" stroke-width="3" stroke-dasharray="6.2 5.2"/><path d="M0,-45 L5,-35 H-5Z M0,45 L5,35 H-5Z M45,0 L35,5 V-5Z M-45,0 L-35,5 V-5Z"/>`, `fill="${INK}"`);
+  o += g('rays', Array.from({ length: 12 }, (_, k) => `<path d="M-2.4,-50 L0,${k % 2 ? -60 : -68} L2.4,-50Z" transform="rotate(${k * 30})"/>`).join(''), `fill="${INK}"`);
+  o += g('chev', `<path d="M-6,-10 H0 L8,0 L0,10 H-6 L2,0Z"/>`, `fill="${INK}"`);
+  /* crash: dust, crater and stones */
+  o += g('puff', `<path d="M-56,2 Q-60,-14 -44,-16 Q-46,-32 -30,-31 Q-29,-20 -22,-14 H22 Q29,-20 30,-31 Q46,-32 44,-16 Q60,-14 56,2 Q30,9 0,9 Q-30,9 -56,2Z"/>
+    ${line('M-47,-4 Q-46,-10 -39,-9 M-34,-22 Q-30,-26 -27,-21 M47,-4 Q46,-10 39,-9 M34,-22 Q30,-26 27,-21')}
+    <path d="M-40,-46 l-8,-14 M-17,-60 l-4,-17 M17,-60 l4,-17 M40,-46 l8,-14" stroke="${INK}" stroke-width="4" stroke-linecap="round"/>
+    <circle cx="-58" cy="-36" r="4"/><circle cx="60" cy="-38" r="3.4"/><circle cx="-31" cy="-72" r="3"/><circle cx="32" cy="-74" r="3.8"/>`, `fill="${INK}"`);
+  /* miss counter: a little crashed comet */
+  o += g('missicon', `<path d="M-15,9 Q-13,2 -9,2 A9.5,9.5 0 1 1 9,2 Q13,2 15,9Z"/>${line('M-6,-6 l4.6,4.6 m0,-4.6 l-4.6,4.6 M2,-6 l4.6,4.6 m0,-4.6 l-4.6,4.6', 1.7)}`, `fill="${INK}"`);
+  o += g('note', '<path d="M-2,7 V-9 L9,-11 V4" fill="none" stroke="var(--ink)" stroke-width="2.6"/><ellipse cx="-5.5" cy="7" rx="4.6" ry="3.6"/><ellipse cx="5.5" cy="4.6" rx="4.6" ry="3.6"/>', `fill="${INK}"`);
+  o += g('danger', `<path d="M-3.4,-14 H3.4 L2,4 H-2Z"/><circle cy="10" r="3.3"/>`, `fill="${INK}"`);
+  o += g('star', `<path d="${STAR}"/>`, `fill="${INK}"`);
+  CHARTS.forEach((c, i) => {
+    o += g('art' + i, `<path d="${c.art}"/>`, 'fill="none" stroke="#f4f7ff" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"');
+    o += g('cl' + i, c.lines.map(([a, b]) => `<path d="M${c.stars[a]} L${c.stars[b]}" stroke="${INK}" stroke-width="2"/>`).join('') + c.stars.map(([x, y]) => use('star', x, y)).join(''));
+  });
+  DIGIT.forEach((on, n) => o += g('d' + n, `<path d="${on.split('').map(c => SEG[c]).join(' ')}"/>`, `fill="${INK}"`));
+  $('figs').innerHTML = o;
+}
+
+/* --- printed scenery behind the segments --- */
+function buildScenery() {
+  const pine = (x, y, k) => `<path transform="translate(${x},${y}) scale(${k})" d="M0,-44 L10,-28 H5 L14,-14 H7 L18,2 H3 V8 H-3 V2 H-18 L-7,-14 H-14 L-5,-28 H-10Z"/>`;
+  let o = '';
+  /* a scatter of printed stars */
+  const st = [[300, 206], [421, 200], [560, 190], [724, 196], [852, 206], [978, 196], [430, 262], [570, 268], [712, 262], [846, 268], [300, 402], [980, 398], [566, 420], [424, 420]];
+  o += `<g fill="#f7f9ff" opacity=".75">${st.map(([x, y], i) => `<circle cx="${x}" cy="${y}" r="${i % 3 ? 1.6 : 2.3}"/>`).join('')}</g>`;
+  /* moon */
+  o += `<g transform="translate(712,428)"><circle r="60" fill="#f2f1e4" opacity=".8"/><g fill="#c9cfd8" opacity=".6"><circle cx="-20" cy="-18" r="11"/><circle cx="18" cy="-32" r="7"/><circle cx="24" cy="2" r="13"/><circle cx="-8" cy="12" r="6"/><circle cx="-38" cy="6" r="6"/></g></g>`;
+  /* ranges */
+  o += `<path d="M236,470 L292,424 L322,446 L376,404 L420,452 L462,430 L520,476 L590,438 L640,470 L700,446 L756,482 L810,436 L850,462 L905,412 L948,448 L990,426 L1044,466 V606 H236Z" fill="#9fb0d6"/>`;
+  o += `<path d="M376,404 L397,427 L384,424 L374,434 L364,420 L354,421Z M905,412 L924,428 L912,428 L902,438 L893,427 L884,430Z M810,436 L826,447 L812,448 L800,452 L794,449Z" fill="#eef3fb" opacity=".9"/>`;
+  o += `<path d="M236,520 L300,482 L352,506 L410,470 L470,512 L540,488 L610,520 L680,492 L742,518 L800,498 L870,488 L930,506 L986,480 L1044,512 V606 H236Z" fill="#7f94c5"/>`;
+  /* the observatory on the middle ridge */
+  o += `<g transform="translate(857,500)"><path d="M-40,4 V-24 H40 V4Z" fill="#eef1f6"/><path d="M-40,4 V-24 H-22 V4Z" fill="#c6d0e4"/>
+    <path d="M-33,-24 A33,33 0 0 1 33,-24Z" fill="#d9b163"/><path d="M-33,-24 A33,33 0 0 1 -12,-54.7 A44,44 0 0 0 -18,-24Z" fill="#b98a3c"/>
+    <path d="M4,-57 L20,-50 L11,-24 H-2Z" fill="#39427d"/><path d="M2,-32 L19,-62 L27,-57 L10,-28Z" fill="#f7f9fd" stroke="#39427d" stroke-width="1.6"/>
+    <rect x="-37" y="-27" width="74" height="5" rx="2" fill="#8d6325"/>
+    <rect x="-9" y="-14" width="9" height="18" fill="#39427d"/><rect x="11" y="-14" width="9" height="8" fill="#ffdf8e"/><rect x="25" y="-14" width="9" height="8" fill="#ffdf8e"/><rect x="-34" y="-14" width="7" height="8" fill="#ffdf8e"/></g>`;
+  o += `<g fill="#4c639c">${pine(272, 540, .95)}${pine(300, 546, .7)}${pine(418, 536, .8)}${pine(438, 540, .6)}${pine(566, 534, .55)}${pine(796, 520, .5)}${pine(918, 520, .55)}${pine(1010, 540, 1)}${pine(985, 546, .65)}</g>`;
+  /* snow cap that carries the rail */
+  o += `<path d="M236,574 Q640,524 1044,574 V606 H236Z" fill="url(#gSnow)"/>`;
+  o += `<path d="M236,588 Q300,576 350,586 Q410,598 470,586 Q520,580 560,592 L548,606 H236Z M1044,588 Q980,576 930,586 Q870,598 810,586 Q760,580 720,592 L732,606 H1044Z" fill="#b8c8e2" opacity=".75"/>`;
+  /* the rail: ties, two tones of brass, station plates, padded end posts */
+  let ties = '';
+  for (let x = 292; x <= 988; x += 14.5) { const y = 536 + 14 * ((x - 640) / 290) ** 2; ties += `M${x},${y + 2} v9 `; }
+  o += `<path d="${ties}" stroke="#7a5522" stroke-width="4"/>`;
+  o += `<path d="M283,557.5 Q640,514.5 997,557.5" fill="none" stroke="#8a6124" stroke-width="7" transform="translate(0,2)"/><path d="M283,557.5 Q640,514.5 997,557.5" fill="none" stroke="#f0d28c" stroke-width="2.6"/>`;
+  SX.forEach((x, i) => o += `<g transform="translate(${x},${RY[i] + 10}) rotate(${LEAN[i]})"><rect x="-32" y="-4" width="64" height="11" rx="5.5" fill="#d2a552" stroke="#7a5522" stroke-width="1.5"/>${[-18, 0, 18].map(k => `<circle cx="${k}" cy="1.5" r="2" fill="#7a5522"/>`).join('')}</g>`);
+  for (const m of [1, -1]) o += `<g transform="translate(640,0) scale(${m},1) translate(-360,0)">
+    <path d="M3,566 V528" stroke="#7a5522" stroke-width="7" stroke-linecap="round"/><circle cx="3" cy="525" r="7" fill="#d2a552" stroke="#7a5522" stroke-width="1.6"/>
+    <path d="M7,543 H17" stroke="#7a5522" stroke-width="5"/><rect x="16" y="535" width="8" height="16" rx="4" fill="#39427d"/></g>`;
+  /* constellation plates: picture, pinpricks and name */
+  CHARTS.forEach((c, i) => {
+    const [x, y] = c.at;
+    o += use('art' + i, x, y);
+    o += `<g fill="#f7f9ff" stroke="#5a6aa3" stroke-width="1">${c.stars.map(([a, b]) => `<circle cx="${x + a}" cy="${y + b}" r="3.4"/>`).join('')}</g>`;
+    o += `<text class="printed" x="${x}" y="${y + 50}" text-anchor="middle" font-size="13" letter-spacing=".8">${c.name}</text>`;
+  });
+  o += `<text class="printed" x="583" y="148" text-anchor="middle" font-size="13" letter-spacing=".6">MISS</text>`;
+  o += `<text class="printed" x="600" y="592" text-anchor="middle" font-size="14" letter-spacing=".8">BEST</text>`;
+  $('scenery').innerHTML = o;
+}
+
+/* --- ghosts: every segment at once, very faint --- */
+function buildGhosts() {
+  let o = '', tails = '';
+  for (const n in NODE) {
+    const [x, y] = NODE[n];
+    o += use('c0top', x, y);
+    for (const h of headings(n)) tails += `<use href="#tail" transform="translate(${x},${y}) rotate(${h})"/>`;
+  }
+  SX.forEach((x, i) => { for (const d of [0, 1]) o += use(`pv${d}ok`, x, RY[i], ` rotate(${LEAN[i]})`); o += use('puff', x, RY[i]); });
+  [1, 2, 3].forEach(i => o += use('gate', SX[i], GY));
+  for (const x of [567.5, 712.5]) for (const k of [-1, 0, 1]) o += use('chev', x + k * 17, GY - 14) + use('chev', x + k * 17, GY + 14, ' scale(-1,1)');
+  CHARTS.forEach((c, i) => o += use('cl' + i, ...c.at));
+  [0, 1, 2, 3].forEach(k => o += digit(8, DX[k], 54));
+  [0, 1, 2].forEach(k => o += digit(8, 624 + k * 17, 571, .5));
+  [0, 1, 2].forEach(k => o += use('missicon', 622 + k * 34, 143));
+  o += `<circle cx="640" cy="69" r="3.6"/><circle cx="638" cy="86" r="3.6"/>`;
+  o += lcdText('GAME A', 600, 122) + lcdText('GAME B', 681, 122) + lcdText('×2', 721, 148, 17) + use('note', 1006, 584);
+  $('ghost').innerHTML = `<g opacity=".07" fill="${INK}">${o}</g><g opacity=".026">${tails}</g>`;
+}
+const DX = [566, 602, 648, 684];
+const lcdText = (t, x, y, size = 14) => `<text class="lcdtext" x="${x}" y="${y}" font-size="${size}" text-anchor="middle" letter-spacing=".7">${t}</text>`;
+
+/* travel angles used at a node, from every hop that passes through it (for the ghost tails) */
+function headings(n) {
+  const kind = n[0];
+  if (kind === 'M' || kind === 'G') return [0, 180];
+  if (n === 'CL') return [70, 250]; if (n === 'CR') return [110, 290];
+  if (kind === 'K') return n.endsWith('L') ? [72, 252] : [108, 288];
+  return kind === 'R' ? [118, 298] : [62, 242];
+}
+
+/* --- device decoration made by loops --- */
+function buildDevice() {
+  const p = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+  p.setAttribute('d', 'M240,222 C250,104 430,40 640,40 S1030,104 1040,222');
+  const len = p.getTotalLength(); let t = '';
+  for (let k = 1; k < 96; k++) {
+    const a = p.getPointAtLength(len * k / 96), b = p.getPointAtLength(len * k / 96 + .5);
+    const nx = b.y - a.y, ny = a.x - b.x, l = Math.hypot(nx, ny), long = k % 8 === 0 ? 11 : k % 4 === 0 ? 9 : 7;
+    t += `M${(a.x + nx / l * 4).toFixed(1)},${(a.y + ny / l * 4).toFixed(1)} L${(a.x + nx / l * long).toFixed(1)},${(a.y + ny / l * long).toFixed(1)} `;
+  }
+  $('ticks').innerHTML = `<path d="${t}"/>`;
+  let r = ''; for (let k = 0; k < 48; k++) r += `<path d="M0,-71 V-77" transform="rotate(${k * 7.5})"/>`;
+  document.querySelectorAll('.dial').forEach(e => e.innerHTML = r);
+  let h = '';
+  for (let y = 0; y < 5; y++) for (let x = 0; x < 11; x++) { const dx = (x - 5) * 13 + (y % 2 ? 6.5 : 0), dy = (y - 2) * 13; if (Math.hypot(dx / 72, dy / 34) < 1) h += `<circle cx="${1142 + dx}" cy="${643 + dy}" r="3.3"/>`; }
+  $('speaker').innerHTML = h;
+  const keys = [['1', 'GAME A'], ['2', 'GAME B'], ['R', 'RESTART'], ['P', 'PAUSE'], ['T', 'CLOCK'], ['M', 'SOUND'], ['H', 'HELP']];
+  $('small').innerHTML = keys.map(([k, name], i) => {
+    const x = 310 + i * 110;
+    return `<g class="btn" data-key="${k.toLowerCase()}" role="button" aria-label="${name} (${k})" transform="translate(${x},654)">
+      <rect x="-50" y="-24" width="100" height="64" fill="transparent"/><circle class="glow" r="38" fill="url(#gGlow)"/>
+      <circle r="21" fill="#0f1130"/><circle r="19.5" fill="url(#gBrass)"/>
+      <g class="face"><circle class="cap" r="15"/><text class="letter" y="7" font-size="20" text-anchor="middle">${k}</text></g>
+      <circle class="lamp" cx="30" cy="-8" r="4" stroke="#b98a3c" stroke-width="1.4"/>
+      <text y="39" font-size="15" text-anchor="middle" fill="#e9d6a2" letter-spacing=".6">${name}</text></g>`;
+  }).join('');
+}
+
+/* =====================================================================
+   APP: screens, keyboard, clock, sound, high scores and rendering.
+   ===================================================================== */
+const calm = matchMedia('(prefers-reduced-motion: reduce)');
+const store = {                                         // storage may be blocked; the game works without it
+  get(k) { try { return localStorage.getItem('quartzette.cometrelay.' + k); } catch (e) { return null; } },
+  set(k, v) { try { localStorage.setItem('quartzette.cometrelay.' + k, v); } catch (e) { /* play on */ } }
+};
+const ui = {
+  screen: 'clock',                                      // clock | play
+  mode: 'A', paused: false, help: false, sound: store.get('sound') !== '0',
+  hi: { A: +store.get('hiA') || 0, B: +store.get('hiB') || 0 }, record: false,
+  manual: false                                         // true while a test drives step()
+};
+let S = null, nextSeed = null, dirty = true, clockAcc = 0, last = 0, blink = true;
+
+const newSeed = () => { if (nextSeed !== null) { const n = nextSeed; nextSeed = null; return n; } return (Math.random() * 2 ** 31) | 0; };
+function startGame(mode) {
+  ui.mode = mode; ui.screen = 'play'; ui.paused = ui.help = ui.record = false;
+  S = Core.create(newSeed(), mode);
+  clockAcc = 0; dirty = true; sound('start'); say(`Game ${mode} started`);
+}
+function showClock() {
+  ui.screen = 'clock'; ui.paused = false;
+  S = Core.create(newSeed(), 'A');
+  clockAcc = 0; dirty = true;
+}
+const frozen = () => ui.paused || ui.help;
+const shown = total => total % 1000;                    // three digits, wraps after 999
+
+/* --- sound: short square and triangle beeps, only after a key or button press --- */
+let audio = null;
+function wakeAudio() {
+  if (!audio) { try { audio = new (window.AudioContext || window.webkitAudioContext)(); } catch (e) { audio = null; } }
+  if (audio && audio.state === 'suspended') audio.resume().catch(() => {});
+}
+function beep(freq, at, dur, vol = .05, type = 'square') {
+  const t = audio.currentTime + at, o = audio.createOscillator(), g = audio.createGain();
+  o.type = type; o.frequency.value = freq;
+  g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(vol, t + .004);
+  g.gain.setValueAtTime(vol, t + dur * .6); g.gain.exponentialRampToValueAtTime(.0004, t + dur);
+  o.connect(g).connect(audio.destination); o.start(t); o.stop(t + dur + .02);
+}
+const TUNE = {                                          // [frequency, start, length, volume]
+  start: [[392, 0, .07], [587, .08, .07], [494, .16, .07], [740, .24, .14]],
+  tick: [[310, 0, .025, .018]], tickNear: [[465, 0, .03, .03]], spawn: [[1175, 0, .03, .025], [880, .05, .03, .025]],
+  move: [[196, 0, .02, .02]], dish: [[523, 0, .02, .025], [659, .025, .02, .025]],
+  catch: [[622, 0, .05]], heavy: [[156, 0, .08, .07], [208, .06, .06, .06]],
+  short: [[831, 0, .05, .035]], long: [[831, 0, .04, .035], [1109, .045, .06, .035]],
+  gate: [[988, 0, .05], [1245, .055, .05], [1661, .11, .13]],
+  warn: [[1480, 0, .04, .035], [1480, .08, .04, .035]], count: [[1320, 0, .02, .02]], gatemove: [[740, 0, .05, .035], [1480, .06, .08, .035]],
+  chart: [[659, .25, .08], [831, .34, .08], [740, .43, .08], [1109, .52, .08], [988, .61, .22]],
+  sky: [[1109, .9, .08], [1319, .99, .08], [1245, 1.08, .08], [1661, 1.17, .3]],
+  bonus: [[1047, .15, .06], [1397, .22, .06], [1047, .29, .06], [1397, .36, .16]],
+  miss: [[185, 0, .13, .08], [147, .14, .13, .08], [110, .28, .26, .08]],
+  over: [[330, 0, .16], [277, .18, .16], [294, .36, .16], [185, .54, .42]],
+  pause: [[440, 0, .06], [330, .07, .08]], on: [[880, 0, .06]]
+};
+function sound(name) {
+  if (!ui.sound || !audio || audio.state !== 'running' || !TUNE[name]) return;
+  for (const [f, at, dur, vol] of TUNE[name]) beep(f, at, dur, vol, name === 'miss' || name === 'heavy' ? 'triangle' : 'square');
+}
+const say = t => { $('live').textContent = t; };
+
+/* --- what happens after the core returns events --- */
+function react(ev) {
+  if (!ev.length) return;
+  dirty = true;
+  if (ui.screen !== 'play') return;                     // the demo is silent
+  const loud = ev.filter(e => !(e === 'tick' || e === 'tickNear' || e === 'count') || ev.length === 1);
+  loud.forEach(sound);
+  if (ev.includes('over')) say(`Game over. Score ${shown(S.total)}.`);
+  const best = Math.min(999, S.total);
+  if (best > ui.hi[ui.mode]) { ui.hi[ui.mode] = best; ui.record = true; store.set('hi' + ui.mode, best); }
+}
+function advance() {                                    // one step, with the demo player when the clock is shown
+  if (ui.screen === 'clock') { react(Core.step(S)); Core.bot(S).forEach(a => Core.input(S, a)); if (S.total > 260) { S.total = 0; S.double = false; } }
+  else react(Core.step(S));
+  dirty = true;
+}
+const interval = () => S.phase === 'miss' ? 150 : Core.stepMs(S);
+
+/* --- keyboard and buttons --- */
+const KEYS = { arrowleft: 'L', a: 'L', arrowright: 'R', d: 'R', arrowup: 'U', w: 'U', arrowdown: 'D', s: 'D' };
+const BUTTON = { L: 'ArrowLeft', R: 'ArrowRight', U: 'ArrowUp', D: 'ArrowDown', escape: 'p', '?': 'h' };
+/* returns true if the key belongs to the game */
+function press(key) {
+  const k = String(key).toLowerCase(), move = KEYS[k];
+  if (move) {
+    if (ui.screen === 'play' && !frozen()) react(Core.input(S, move));
+    return true;
+  }
+  switch (k) {
+    case '1': startGame('A'); break;
+    case '2': startGame('B'); break;
+    case 'r': startGame(ui.mode); break;
+    case 't': ui.help = false; showClock(); break;
+    case 'm': ui.sound = !ui.sound; store.set('sound', ui.sound ? '1' : '0'); sound('on'); break;
+    case 'h': case '?': ui.help = !ui.help; clockAcc = 0; break;
+    case 'escape': if (ui.help) { ui.help = false; clockAcc = 0; break; }   // otherwise pause, as P does
+    case 'p':
+      if (ui.screen === 'play' && S.phase !== 'over' && !ui.help) { ui.paused = !ui.paused; clockAcc = 0; sound('pause'); say(ui.paused ? 'Paused' : 'Resumed'); }
+      break;
+    default: return false;
+  }
+  dirty = true;
+  return true;
+}
+const buttonFor = key => { const k = String(key).toLowerCase(); return document.querySelector(`.btn[data-key="${BUTTON[KEYS[k]] || BUTTON[k] || k}"]`); };
+const light = (key, on) => { const b = buttonFor(key); if (b) b.classList.toggle('down', on); };
+const allUp = () => document.querySelectorAll('.btn.down').forEach(b => b.classList.remove('down'));
+
+addEventListener('keydown', e => {
+  if (e.metaKey || e.ctrlKey || e.altKey) return;       // leave browser shortcuts alone
+  const known = KEYS[e.key.toLowerCase()] || /^([12rtmhp?]|escape)$/i.test(e.key);
+  if (!known) return;
+  e.preventDefault();
+  if (e.repeat) return;
+  ui.manual = false;
+  wakeAudio();
+  light(e.key, true);
+  press(e.key);
+});
+addEventListener('keyup', e => light(e.key, false));
+$('controls').addEventListener('pointerdown', e => {
+  const b = e.target.closest('.btn');
+  if (!b) return;
+  e.preventDefault(); ui.manual = false; wakeAudio();
+  b.classList.add('down'); press(b.dataset.key);
+});
+for (const n of ['pointerup', 'pointercancel']) addEventListener(n, allUp);
+$('help').addEventListener('pointerdown', () => press('h'));
+function autoPause() {
+  allUp();
+  if (ui.screen === 'play' && S.phase !== 'over' && !ui.paused) { ui.paused = true; dirty = true; say('Paused'); }
+}
+addEventListener('blur', autoPause);
+document.addEventListener('visibilitychange', () => { if (document.hidden) autoPause(); });
+
+/* --- rendering: rebuild the list of lit segments --- */
+function drawComet(c) {
+  let x, y, k = c.kind;
+  if (c.st === 'dish') {
+    const here = c.caught;
+    x = SX[c.land]; y = landY(c.land, here ? S.pivot.dish : 0);
+    if (here) return `<use href="#c${k}dish" transform="translate(${x},${y + 4}) scale(${c.dir * 1.12},.84)"/>`;
+    return `<use href="#tail" transform="translate(${x},${y}) rotate(${c.dir > 0 ? 62 : 118})"/><use href="#c${k}down" transform="translate(${x},${y}) scale(${c.dir},1)"/>` + use('danger', x + 34, y - 6);
+  }
+  const idx = Math.max(0, S.t - c.t0), node = c.trail[idx];
+  if (!node) return '';
+  [x, y] = NODE[node];
+  /* two comets crossing on one position lean apart, so that both can be seen */
+  const twin = S.comets.find(o => o !== c && o.st === 'air' && Core.nodeAt(o, S.t) === node);
+  if (twin) { if (twin.dir !== c.dir) x -= c.dir * 13; else y += c.id < twin.id ? 11 : -11; }
+  /* direction of travel: from the position before to the position after */
+  let a = idx - 1, b = idx + 1;
+  while (a >= 0 && c.trail[a] === node) a--;
+  while (b < c.trail.length && c.trail[b] === node) b++;
+  const from = a >= 0 ? NODE[c.trail[a]] : c.from !== null ? [SX[c.from], landY(c.from, 0)] : [x - c.dir * 20, y - 50];
+  const to = b < c.trail.length ? NODE[c.trail[b]] : c.land !== null ? [SX[c.land], landY(c.land, 0)] : [x + c.dir * 40, y - (c.toGate ? 0 : 30)];
+  const ang = Math.atan2(to[1] - from[1], to[0] - from[0]) * 57.3;
+  const leaving = c.landAt === null && !c.toGate;
+  const mood = leaving ? 'bye' : ang < -25 && ang > -155 ? 'up' : node[0] === 'M' || node[0] === 'G' ? 'top' : 'down';
+  return `<use href="#tail" transform="translate(${x},${y}) rotate(${ang.toFixed(0)})"/><use href="#c${k}${mood}" transform="translate(${x},${y}) scale(${c.dir},1)"/>`;
+}
+function render() {
+  const s = S, play = ui.screen === 'play', on = blink || calm.matches;
+  let o = '';
+  /* digits: score, or the local time in clock mode */
+  if (play) {
+    const t = String(shown(s.total)).padStart(3, ' ');
+    for (let k = 0; k < 3; k++) if (t[k] !== ' ' && !(s.bonusFx > s.t && !on)) o += digit(t[k], DX[k + 1], 54);
+  } else {
+    const d = new Date(), h = d.getHours() % 12 || 12, m = d.getMinutes();
+    if (h > 9) o += digit(1, DX[0], 54);
+    o += digit(h % 10, DX[1], 54) + digit(Math.floor(m / 10), DX[2], 54) + digit(m % 10, DX[3], 54);
+    if (on) o += `<g fill="${INK}"><circle cx="640" cy="69" r="3.6"/><circle cx="638" cy="86" r="3.6"/></g>`;
+    o += lcdText(d.getHours() < 12 ? 'AM' : 'PM', 733, 98, 14);
+  }
+  if (play) o += ui.mode === 'A' ? lcdText('GAME A', 600, 122) : lcdText('GAME B', 681, 122);
+  for (let k = 0; k < s.misses; k++) if (!(s.phase === 'miss' && k === s.misses - 1 && !on)) o += use('missicon', 622 + k * 34, 143);
+  if (s.double) o += lcdText('×2', 721, 148, 17);
+  const best = String(play ? ui.hi[ui.mode] : Math.max(ui.hi.A, ui.hi.B)).padStart(3, ' ');
+  for (let k = 0; k < 3; k++) if (best[k] !== ' ') o += digit(best[k], 624 + k * 17, 571, .5);
+  if (ui.sound) o += use('note', 1006, 584);
+  const msg = !play ? (Date.now() % 4000 < 2800 ? 'PRESS 1 OR 2' : 'H FOR HELP') : ui.paused || ui.help ? 'PAUSE' : s.phase === 'over' ? (ui.record && Date.now() % 4000 > 2400 ? 'NEW BEST' : 'GAME OVER') : s.double && s.bonusFx > s.t ? 'DOUBLE POINTS' : s.bonusFx > s.t ? 'MISSES CLEARED' : '';
+  if (msg) o += lcdText(msg, 640, 177, 17);
+
+  /* constellations: finished ones stay lit; the next star blinks */
+  CHARTS.forEach((c, i) => {
+    const [x, y] = c.at, ch = s.chart, fx = s.chartFx && s.chartFx.until > s.t ? s.chartFx : null;
+    const full = i < ch.cur || (fx && (fx.all || fx.id === i));
+    if (full) { if (!(fx && (fx.all || fx.id === i)) || on) o += use('cl' + i, x, y); return; }
+    if (i !== ch.cur) return;
+    c.stars.forEach(([a, b], k) => { if (k < ch.lit || (k === ch.lit && on)) o += use('star', x + a, y + b, k < ch.lit ? '' : ' scale(.72)'); });
+    c.lines.forEach(([a, b]) => { if (Math.max(a, b) < ch.lit) o += `<path d="M${x + c.stars[a][0]},${y + c.stars[a][1]} L${x + c.stars[b][0]},${y + c.stars[b][1]}" stroke="${INK}" stroke-width="2"/>`; });
+    o += `<path d="M${x - c.name.length * 4.6 - 8},${y + 41} l7,4.5 -7,4.5Z" fill="${INK}"/>`;
+  });
+
+  /* gate, its warning and the flash when a comet goes in */
+  const g = s.gate, fx = s.gateFx && s.gateFx.until > s.t ? s.gateFx : null;
+  if (g.next === null || on || s.comets.some(c => c.toGate)) o += use('gate', SX[g.pos], GY);
+  if (g.next !== null) {
+    const d = g.next > g.pos ? 1 : -1, mid = (SX[g.pos] + SX[g.next]) / 2, left = Math.max(1, Math.ceil(g.timer / 2));
+    for (let k = 0; k < Math.min(3, left); k++) o += use('chev', mid + d * (1 - k) * 17, GY - d * 14, ` scale(${d},1)`);
+    o += use('gatenext', SX[g.next], GY);
+  }
+  if (fx) o += use('rays', SX[fx.pos], GY) + `<use href="#c${fx.kind}bye" transform="translate(${SX[fx.pos]},${GY}) scale(${fx.dir * .8},.8)"/>`;
+
+  /* PIVOT */
+  const p = s.pivot, held = s.comets.find(c => c.st === 'dish' && c.caught);
+  const mood = s.phase !== 'play' ? 'dizzy' : held ? (held.heavy ? 'strain' : 'boing') : 'ok';
+  o += `<use href="#pv${p.dish}${mood}" transform="translate(${SX[p.x]},${RY[p.x]}) rotate(${LEAN[p.x]}) scale(${p.face},1)"/>`;
+  /* comets, then the crash */
+  o += s.comets.map(drawComet).join('');
+  if (s.miss) {
+    const x = SX[s.miss.station], y = RY[s.miss.station];
+    o += use('puff', x, y) + `<use href="#c${s.miss.kind}crash" transform="translate(${x},${y - 27 - (on ? 0 : 3)}) rotate(${s.miss.dir * 16}) scale(${s.miss.dir},1)"/>`;
+  }
+  $('lit').innerHTML = o;
+
+  /* lamps on the device */
+  const lamp = { 1: play && ui.mode === 'A', 2: play && ui.mode === 'B', p: ui.paused, t: !play, m: ui.sound, h: ui.help };
+  document.querySelectorAll('#small .btn').forEach(b => b.classList.toggle('on', !!lamp[b.dataset.key]));
+  $('help').hidden = !ui.help;
+}
+
+/* --- main loop --- */
+function frame(now) {
+  const dt = Math.min(250, now - last); last = now;
+  if (!frozen() && !ui.manual) {
+    clockAcc += dt;
+    const ms = interval();
+    if (clockAcc >= ms) { clockAcc = Math.min(clockAcc - ms, 60); advance(); }
+  }
+  const b = Math.floor(now / 320) % 2 === 0;
+  if (b !== blink) { blink = b; dirty = true; }
+  if (dirty) { dirty = false; render(); }
+  requestAnimationFrame(frame);
+}
+
+buildFigures(); buildDevice(); buildScenery(); buildGhosts();
+showClock(); render();
+requestAnimationFrame(t => { last = t; frame(t); });
+
+/* Test hook. step(n) takes the game off the real-time clock until a real key is pressed or run() is called. */
+window.__game = {
+  state: () => JSON.parse(JSON.stringify({ ...S, score: shown(S.total), stepMs: Core.stepMs(S), level: Core.level(S), ui })),
+  press: key => { const known = press(key); if (known) { light(key, true); setTimeout(() => light(key, false), 120); } return known; },
+  step: (n = 1) => { ui.manual = true; for (let i = 0; i < n; i++) advance(); },
+  seed: n => { nextSeed = n | 0; },
+  start: (mode = 'A') => startGame(mode === 'B' ? 'B' : 'A'),
+  run: () => { ui.manual = false; }, hold: () => { ui.manual = true; },
+  set: patch => { Object.assign(S, patch); dirty = true; },
+  core: Core
+};
+</script>
+</body>
+</html>
