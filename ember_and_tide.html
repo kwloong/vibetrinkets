@@ -1,0 +1,1162 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Ember &amp; Tide</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" href="data:,">
+<!--
+  EMBER & TIDE - a Quartzette handheld.
+  An original segment-LCD style game: Marlo the badger and Wren the wren sort falling festival
+  lanterns on a bridge. Everything (rules, drawing, sound) is in this one file.
+
+  Layout of the script
+    1. Core    - the rules. Pure: step(state, input) returns a new state; no DOM, no clock, no Math.random.
+    2. Figures - every LCD segment, drawn once and placed at each position it can light up.
+    3. Device  - buttons, digits and the function that turns a state into a set of lit segments.
+    4. Sound   - short beeps, created only after a key or button press.
+    5. App     - timing, keyboard, storage, and the window.__game test hook.
+-->
+<style>
+  :root { --ink:#1e1a2e; --ko:#ece2d0; }
+  html, body { margin:0; height:100%; overflow:hidden; }
+  body {
+    background:
+      radial-gradient(circle at 12% 18%, rgba(242,184,67,.20) 0, rgba(242,184,67,0) 13%),
+      radial-gradient(circle at 90% 12%, rgba(120,190,200,.16) 0, rgba(120,190,200,0) 12%),
+      radial-gradient(circle at 80% 92%, rgba(242,184,67,.13) 0, rgba(242,184,67,0) 16%),
+      radial-gradient(circle at 6% 88%, rgba(120,190,200,.12) 0, rgba(120,190,200,0) 13%),
+      linear-gradient(#1b1a30, #2c2036 60%, #3a2536);
+    font-family:"Avenir Next", Avenir, "Segoe UI", "Trebuchet MS", system-ui, sans-serif;
+    color:#f8ecd2;
+  }
+  #device { display:block; width:100vw; height:100vh; touch-action:none; -webkit-user-select:none; user-select:none; }
+  text { font-family:"Avenir Next", Avenir, "Segoe UI", "Trebuchet MS", system-ui, sans-serif; }
+
+  /* Figure paint. --ink is the lit crystal, --ko the paper that shows through cut-outs. */
+  .i  { fill:var(--ink); }
+  .k  { fill:var(--ko); }
+  .o  { fill:var(--paper, var(--ko)); stroke:var(--ink); stroke-linejoin:round; }
+  .is { fill:none; stroke:var(--ink); stroke-linecap:round; stroke-linejoin:round; }
+  .ks { fill:none; stroke:var(--ko);  stroke-linecap:round; stroke-linejoin:round; }
+  .tx { fill:var(--ink); font-weight:800; }
+
+  #ghosts  { opacity:.08; --paper:transparent; }
+  #ghosts .faint { opacity:.45; }
+  #shadows { opacity:.20; --ko:var(--ink); transform:translate(3.5px,4.5px); }
+  #shadows > *, #lit > * { display:none; }
+  #shadows > .on, #lit > .on { display:inline; }
+
+  /* Device buttons */
+  .btn { cursor:pointer; }
+  .btn .cap { transition:transform .05s, filter .08s; transform-box:fill-box; transform-origin:center; }
+  .btn .halo { opacity:0; transition:opacity .08s; }
+  .btn.down .halo { opacity:1; }
+  .btn.down .cap { transform:translateY(3px) scale(.985); filter:brightness(1.28) saturate(1.1); }
+  .btn:hover .cap { filter:brightness(1.08); }
+  .btn.down:hover .cap { filter:brightness(1.28); }
+
+  #help {
+    position:fixed; inset:0; display:none; align-items:center; justify-content:center;
+    background:rgba(20,14,28,.72);
+    font-size:clamp(11px, min(1.42vw, 2.5vh), 28px); line-height:1.38;
+  }
+  #help.open { display:flex; }
+  #card { width:min(60em, 95vw); box-sizing:border-box; background:#f8ecd2; color:#3a1a33; border-radius:1em;
+          border:.28em solid #f0b43f; box-shadow:0 1em 3em rgba(0,0,0,.5); padding:1em 1.5em 1.1em; }
+  #card h1 { margin:0 0 .35em; font-size:1.65em; letter-spacing:.04em; }
+  #card h2 { margin:.1em 0 .3em; font-size:1.06em; color:#7a2f5c; letter-spacing:.03em; }
+  #card .cols { display:grid; grid-template-columns:1.5fr 1fr; gap:0 1.7em; }
+  #card ul { margin:0 0 .6em; padding:0; list-style:none; }
+  #card li { margin:0 0 .42em; }
+  #card table { border-collapse:collapse; width:100%; }
+  #card td { padding:.17em 0; vertical-align:top; }
+  #card td:first-child { white-space:nowrap; padding-right:.8em; }
+  kbd { display:inline-block; min-width:1.1em; text-align:center; font:700 .88em/1.45 inherit; font-family:inherit;
+        padding:0 .4em; border-radius:.35em; background:#54203f; color:#fbe9bd; }
+  #card .pair { display:flex; gap:1.6em; align-items:center; margin:0 0 .5em; }
+  #card .pair div { display:flex; gap:.6em; align-items:center; }
+  #card svg { width:3.1em; height:3.3em; flex:none; }
+  #card .close { margin:.3em 0 0; font-weight:700; }
+  .sr { position:fixed; top:0; left:0; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); white-space:nowrap; }
+
+  @media (prefers-reduced-motion: reduce) {
+    .btn .cap, .btn .halo { transition:none; }
+  }
+</style>
+</head>
+<body>
+
+<svg id="device" viewBox="0 0 1280 720" preserveAspectRatio="xMidYMid meet" role="img" aria-label="Ember and Tide handheld game">
+  <defs id="defs">
+    <linearGradient id="gBody" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#6d2852"/><stop offset=".5" stop-color="#5a2045"/><stop offset="1" stop-color="#431634"/>
+    </linearGradient>
+    <linearGradient id="gRoof" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#8b3a63"/><stop offset="1" stop-color="#5c2146"/>
+    </linearGradient>
+    <linearGradient id="gGold" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#ffd77a"/><stop offset=".55" stop-color="#f0b03a"/><stop offset="1" stop-color="#c98420"/>
+    </linearGradient>
+    <linearGradient id="gEmber" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#f6a04a"/><stop offset="1" stop-color="#cf5f22"/>
+    </linearGradient>
+    <linearGradient id="gTide" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#7cc7cf"/><stop offset="1" stop-color="#2f7f92"/>
+    </linearGradient>
+    <linearGradient id="gSky" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#c6c6dc"/><stop offset=".42" stop-color="#e2d2d4"/><stop offset="1" stop-color="#eedfc4"/>
+    </linearGradient>
+    <linearGradient id="gGlass" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#fff" stop-opacity=".20"/><stop offset=".32" stop-color="#fff" stop-opacity=".05"/>
+      <stop offset=".33" stop-color="#fff" stop-opacity="0"/><stop offset="1" stop-color="#fff" stop-opacity="0"/>
+    </linearGradient>
+    <pattern id="tiles" width="34" height="22" patternUnits="userSpaceOnUse">
+      <path d="M0,0C0,15 17,15 17,0C17,15 34,15 34,0" fill="none" stroke="#3c1230" stroke-opacity=".55" stroke-width="2.4"/>
+      <path d="M-17,11C-17,26 0,26 0,11C0,26 17,26 17,11C17,26 34,26 34,11" fill="none" stroke="#3c1230" stroke-opacity=".55" stroke-width="2.4"/>
+    </pattern>
+    <pattern id="brick" width="60" height="28" patternUnits="userSpaceOnUse">
+      <path d="M0,.5H60M0,14.5H60M14,0V14M46,14V28" stroke="#6d5f74" stroke-opacity=".38" stroke-width="1.6" fill="none"/>
+    </pattern>
+    <pattern id="roofA" width="16" height="12" patternUnits="userSpaceOnUse">
+      <path d="M0,0C0,8 8,8 8,0C8,8 16,8 16,0" fill="none" stroke="#5a2c3c" stroke-opacity=".28" stroke-width="1.4"/>
+    </pattern>
+    <clipPath id="lcdClip"><rect width="900" height="530" rx="10"/></clipPath>
+  </defs>
+
+  <!-- ===== handheld body ===== -->
+  <g id="shell">
+    <path d="M58,86H1222L1236,628C1238,690 1206,713 1160,713H1010C996,713 990,700 972,698H308C290,700 284,713 270,713H120C74,713 42,690 44,628Z"
+          fill="url(#gBody)" stroke="#2a0d20" stroke-width="3"/>
+    <path d="M70,96H1210L1222,626C1224,680 1196,701 1156,701H1016C1000,700 994,688 972,686H308C286,688 280,700 264,701H124C84,701 56,680 58,626Z"
+          fill="none" stroke="#f0b03a" stroke-opacity=".5" stroke-width="2"/>
+    <!-- side panels, cut like shutters -->
+    <path d="M78,112H198V596C198,650 170,668 138,668C100,668 74,650 74,606Z" fill="#371029" stroke="#7d3a62" stroke-width="1.5"/>
+    <path d="M1202,112H1082V596C1082,650 1110,668 1142,668C1180,668 1206,650 1206,606Z" fill="#371029" stroke="#7d3a62" stroke-width="1.5"/>
+    <g stroke="#1f0817" stroke-width="5" stroke-linecap="round" fill="none"><path d="M1108,292q8,-9 17,0t17,0t17,0t17,0M1108,306q8,-9 17,0t17,0t17,0t17,0M1108,320q8,-9 17,0t17,0t17,0t17,0"/></g>
+    <!-- roof -->
+    <path d="M10,64C70,74 112,54 146,24C160,11 180,6 206,6H1074C1100,6 1120,11 1134,24C1168,54 1210,74 1270,64C1262,84 1240,94 1212,94H68C40,94 18,84 10,64Z"
+          fill="url(#gRoof)" stroke="#2a0d20" stroke-width="3" stroke-linejoin="round"/>
+    <path d="M10,64C70,74 112,54 146,24C160,11 180,6 206,6H1074C1100,6 1120,11 1134,24C1168,54 1210,74 1270,64C1262,84 1240,94 1212,94H68C40,94 18,84 10,64Z" fill="url(#tiles)"/>
+    <path d="M150,21C163,11 182,7.500 206,7.500H1074C1098,7.500 1117,11 1130,21" fill="none" stroke="url(#gGold)" stroke-width="6" stroke-linecap="round"/>
+    <rect x="62" y="86" width="1156" height="10" rx="5" fill="url(#gGold)" stroke="#7a4a12" stroke-width="1"/>
+    <!-- eave lanterns: one angular, one round -->
+    <g stroke="#2a0d20" stroke-width="2" stroke-linejoin="round">
+      <path d="M22,76V92" fill="none"/><path d="M14,92H30L38,105L30,118H14L6,105Z" fill="url(#gEmber)"/><path d="M22,97c5,6 6,8 5,11c-1,3 -3,4 -5,4s-5,-1 -5,-5c0,-3 3,-4 5,-10z" fill="#ffe9b0" stroke="none"/>
+      <path d="M1258,76V92" fill="none"/><ellipse cx="1258" cy="105" rx="16" ry="13" fill="url(#gTide)"/><path d="M1247,103q3.700,-5 7.300,0t7.300,0t7.300,0M1247,110q3.700,-5 7.300,0t7.300,0t7.300,0" fill="none" stroke="#e9fbfb" stroke-width="2.400"/>
+    </g>
+    <!-- name board -->
+    <path d="M412,14H868L880,46L868,78H412L400,46Z" fill="url(#gGold)" stroke="#5b2f0c" stroke-width="2.500" stroke-linejoin="round"/>
+    <path d="M418,19H862L872.500,46L862,73H418L407.500,46Z" fill="none" stroke="#7a3a1a" stroke-opacity=".55" stroke-width="1.500"/>
+    <text x="640" y="31.500" text-anchor="middle" font-size="12.500" font-weight="700" letter-spacing="7" fill="#6b2146">QUARTZETTE</text>
+    <text x="640" y="65" text-anchor="middle" font-size="35" font-weight="800" letter-spacing="4" fill="#4b1437">EMBER &amp; TIDE</text>
+    <path d="M440,30c10,11 13,17 11,25c-1.500,6 -6,9 -11,9s-10.500,-3 -11,-10c-.300,-5 3,-7 5,-11c1.500,2 2,3 3.500,3c2,-4 3.500,-9 2.500,-16z" fill="#c4511b" stroke="#6b2412" stroke-width="1.500"/>
+    <path d="M826,42q5,-8 10,0t10,0t10,0M826,52q5,-8 10,0t10,0t10,0M826,62q5,-8 10,0t10,0t10,0" fill="none" stroke="#1f6a7d" stroke-width="3.600" stroke-linecap="round"/>
+    <!-- screen frame -->
+    <rect x="207" y="104" width="866" height="508" rx="16" fill="#241020" stroke="url(#gGold)" stroke-width="3"/>
+  </g>
+
+  <!-- ===== the display: printed picture, then crystal ===== -->
+  <g id="lcd" transform="translate(212.500,107.500) scale(.95)" clip-path="url(#lcdClip)">
+    <g id="print">
+      <rect width="900" height="530" fill="url(#gSky)"/>
+      <circle cx="450" cy="40" r="66" fill="#f7eccb"/>
+      <circle cx="450" cy="40" r="76" fill="none" stroke="#f7eccb" stroke-opacity=".55" stroke-width="3"/>
+      <g fill="#f8f1dc"><circle cx="292" cy="20" r="2"/><circle cx="332" cy="46" r="1.600"/><circle cx="566" cy="16" r="1.800"/><circle cx="262" cy="42" r="1.500"/><circle cx="672" cy="54" r="1.600"/><circle cx="54" cy="70" r="1.600"/><circle cx="846" cy="72" r="1.800"/></g>
+      <!-- hills -->
+      <path d="M0,220C80,120 150,150 230,110C330,60 380,130 460,104C560,70 640,130 720,112C800,98 850,150 900,190V460H0Z" fill="#b9b3cf"/>
+      <path d="M0,290C120,190 220,250 330,200C450,150 560,240 680,196C780,166 850,230 900,250V460H0Z" fill="#c9bfd0"/>
+      <g id="houses"></g>
+      <!-- far parapet -->
+      <path d="M126,404H774V448H126Z" fill="#d9cfc9"/><path d="M126,404H774V411H126Z" fill="#c5b8b9"/>
+      <path d="M126,430H774M170,411V430M250,411V430M330,411V430M410,411V430M490,411V430M570,411V430M650,411V430M730,411V430M210,430V448M290,430V448M370,430V448M450,430V448M530,430V448M610,430V448M690,430V448" stroke="#b9abb0" stroke-width="1.500" fill="none"/>
+      <g id="towers"></g>
+      <!-- deck and near wall -->
+      <rect x="0" y="446" width="900" height="10" fill="#8b7c8d"/><rect x="0" y="446" width="900" height="2.500" fill="#bfb1b8"/>
+      <rect x="0" y="456" width="900" height="74" fill="#a3939f"/><rect x="0" y="456" width="900" height="74" fill="url(#brick)"/>
+      <g stroke="#6d5f74" stroke-width="2"><path d="M0,530V486C44,478 84,498 98,530Z" fill="#c3b3b6"/><path d="M900,530V486C856,478 816,498 802,530Z" fill="#c3b3b6"/>
+        <path d="M0,530V498C36,492 68,506 80,530Z" fill="#5d93a3"/><path d="M900,530V498C864,492 832,506 820,530Z" fill="#5d93a3"/></g>
+      <path d="M22,496L24,484M48,501L54,489M69,515L79,505M878,496L876,484M852,501L846,489M831,515L821,505" stroke="#6d5f74" stroke-width="2"/>
+      <path d="M8,512h16M30,520h18M6,524h12M892,512h-16M870,520h-18M894,524h-12" stroke="#d6ecea" stroke-width="2" stroke-linecap="round"/>
+      <!-- plaques -->
+      <g fill="#ece2d0" stroke="#5e4f66" stroke-width="2.500">
+        <path d="M112,464H346L356,476V514L346,526H112L102,514V476Z"/><rect x="544" y="464" width="254" height="62" rx="20"/>
+        <rect x="372" y="464" width="156" height="62" rx="6"/>
+      </g>
+    </g>
+    <g id="ghosts"></g>
+    <g id="shadows"></g>
+    <g id="lit"></g>
+    <rect width="900" height="530" fill="url(#gGlass)" pointer-events="none"/>
+    <rect x="1.500" y="1.500" width="897" height="527" rx="9" fill="none" stroke="#2a1526" stroke-opacity=".45" stroke-width="5"/>
+  </g>
+
+  <!-- status strip -->
+  <text id="hint" x="640" y="632" text-anchor="middle" font-size="17" font-weight="600" fill="#fbe6b4"></text>
+  <g id="buttons"></g>
+</svg>
+
+<div id="help" role="dialog" aria-label="How to play">
+  <div id="card">
+    <h1>How to play</h1>
+    <div class="cols">
+      <div>
+        <div class="pair">
+          <div><svg viewBox="-26 -27 52 54"><use href="#f-lanE"/></svg><span><b>Ember</b><br>angular, solid, flame</span></div>
+          <div><svg viewBox="-26 -27 52 54"><use href="#f-lanT"/></svg><span><b>Tide</b><br>round, open, waves</span></div>
+        </div>
+        <ul>
+          <li><b>Catch</b> each lantern in its column with the matching bin on top. It waits one beat above the cart. 1 point.</li>
+          <li><b>Wrong bin, or a full one?</b> The lantern hops once to the next column, marked <b>!</b>. That is its last chance.</li>
+          <li><b>Bins hold 5.</b> Empty embers at the left dock, tides at the right. Fuller pays more: 1 to 5 lanterns pay 0, 1, 3, 6, 10.</li>
+          <li><b>Wind:</b> the vane points where every lantern will be blown, one column. Its arrows count down. On that beat nothing falls. Lanterns at the end by a tower stay put.</li>
+          <li><b>Three misses</b> end the game. At 200 and 500 your misses are cleared, or you score double until the next miss.</li>
+          <li><b>Game B</b> adds twins: two different lanterns on one string, landing a beat apart in columns side by side.</li>
+        </ul>
+      </div>
+      <div>
+        <h2>Keys</h2>
+        <table>
+          <tr><td><kbd>&larr;</kbd> <kbd>&rarr;</kbd> or <kbd>A</kbd> <kbd>D</kbd></td><td>move</td></tr>
+          <tr><td><kbd>Space</kbd> or <kbd>Enter</kbd></td><td>swap bins</td></tr>
+          <tr><td><kbd>&uarr;</kbd> or <kbd>W</kbd></td><td>ember bin on top</td></tr>
+          <tr><td><kbd>&darr;</kbd> or <kbd>S</kbd></td><td>tide bin on top</td></tr>
+          <tr><td><kbd>1</kbd> <kbd>2</kbd></td><td>start Game A, Game B</td></tr>
+          <tr><td><kbd>P</kbd> or <kbd>Esc</kbd></td><td>pause</td></tr>
+          <tr><td><kbd>R</kbd></td><td>restart</td></tr>
+          <tr><td><kbd>M</kbd></td><td>sound on or off</td></tr>
+          <tr><td><kbd>T</kbd></td><td>clock</td></tr>
+          <tr><td><kbd>H</kbd> or <kbd>?</kbd></td><td>this card</td></tr>
+        </table>
+        <p class="close">Press <kbd>H</kbd> or <kbd>Esc</kbd> to close.</p>
+      </div>
+    </div>
+  </div>
+</div>
+<div id="say" class="sr" role="status" aria-live="polite"></div>
+
+<script>
+'use strict';
+
+/* =====================================================================================
+   1. CORE - the rules of the game, with no drawing, timers or outside randomness.
+
+   Time runs in beats. On each beat the lanterns fall one row. A lantern that reaches the
+   catch row waits there for one whole beat; it is caught the moment the cart is in its
+   column with the matching bin on top and room in it. Cart positions: 0 is the ember dock,
+   1 to 5 are the lantern columns, 6 is the tide dock.
+
+   Fairness: a lantern, a twin pair or a gust is only ever added after a full search has
+   found a way to catch everything in the air, for a player who starts from the cart's real
+   position, hesitates for one beat, and then presses at most one key per beat.
+   ===================================================================================== */
+const Core = (() => {
+  const COLS = 5, ROWS = 6, CATCH = ROWS - 1, CAP = 5;
+  const PAY = [0, 0, 1, 3, 6, 10];   // dock bonus by number of lanterns in the bin
+  const WARN = 5;                    // beats between the vane turning and the gust
+  const MISS_BEATS = 7;              // length of the miss animation
+  const other = t => (t === 'E' ? 'T' : 'E');
+
+  /* Seedable random source (mulberry32); its whole state is s.rng. */
+  function rand(s) {
+    s.rng = (s.rng + 0x6D2B79F5) | 0;
+    let t = s.rng;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  }
+
+  function create(mode, seed) {
+    return {
+      mode, rng: seed | 0, beat: 0, phase: 'play', phaseT: 0,
+      pos: 3, up: 'E', bins: { E: 0, T: 0 },
+      air: [],                       // {id, type, col, row, hopped, twin}; row -1 = still behind the eaves
+      gust: null, gustWait: 16, windy: 0, wait: 1,
+      total: 0, misses: 0, double: false,
+      lost: null, react: null, dock: null, hop: null,
+      lastCol: 3, lastType: 'T', run: 0, nextId: 1, events: []
+    };
+  }
+
+  /* Difficulty. Rises through each hundred, then drops back a little at the next one.
+     After the display wraps at 999 the level goes back to that of 600 points and climbs again. */
+  function pace(total) {
+    const t = total < 1000 ? total : 600 + (total % 400);
+    const level = Math.floor(t / 100) + (t % 100) / 100 * 1.6;
+    const x = Math.min(1, level / 10);
+    return { level, x, beat: Math.round(590 - 310 * Math.pow(x, 0.8)) };   // beat length in ms
+  }
+
+  /* The gust moves a lantern one column; the towers shelter the end columns. */
+  const blow = (col, dir) => Math.max(1, Math.min(COLS, col + dir));
+
+  /* When (in beats from now) and where a lantern will reach the catch row, gust included.
+     Lanterns do not fall on the gust beat, so the gust also delays them by one. */
+  function landing(l, gust) {
+    let n = CATCH - l.row, col = l.col;
+    if (gust && gust.in <= n) { col = blow(col, gust.dir); n++; }
+    return { n, col, type: l.type };
+  }
+
+  /* ---- search over everything the player could do ----
+     A player state is packed into 0..503: position (7) x bin on top (2) x embers (6) x tides (6). */
+  const pack = (pos, up, e, t) => pos * 72 + up * 36 + e * 6 + t;
+  const seen = new Int32Array(504);
+  let stamp = 0;
+
+  function dueList(air, gust) {
+    const due = [];
+    for (const l of air) { const d = landing(l, gust); (due[d.n] = due[d.n] || []).push(d); }
+    return due;
+  }
+
+  /* Can every lantern in `air` be caught, with the first `idle` beats spent standing still? */
+  function catchable(s, air, gust, idle) {
+    const due = dueList(air, gust);
+    let set = [pack(s.pos, s.up === 'E' ? 0 : 1, s.bins.E, s.bins.T)];
+    for (let b = 0; b < due.length; b++) {
+      const need = due[b], next = [];
+      stamp++;
+      for (const code of set) {
+        for (let a = 0; a < (b < idle ? 1 : 4); a++) {
+          let pos = (code / 72) | 0, up = ((code / 36) | 0) % 2, e = ((code / 6) | 0) % 6, t = code % 6;
+          let left = need ? need.length : 0, got = 0;
+          const take = () => {
+            for (let i = 0; i < need.length; i++) {
+              if ((got >> i) & 1 || need[i].col !== pos) continue;
+              if (need[i].type === 'E' ? (up === 0 && e < CAP) : (up === 1 && t < CAP)) {
+                if (need[i].type === 'E') e++; else t++;
+                got |= 1 << i; left--;
+              }
+            }
+          };
+          if (left) take();
+          if (a === 1) { if (pos === 0) continue; if (--pos === 0) e = 0; }
+          else if (a === 2) { if (pos === 6) continue; if (++pos === 6) t = 0; }
+          else if (a === 3) up ^= 1;
+          if (left) take();
+          if (left) continue;
+          const c = pack(pos, up, e, t);
+          if (seen[c] !== stamp) { seen[c] = stamp; next.push(c); }
+        }
+      }
+      if (!next.length) return false;
+      set = next;
+    }
+    return true;
+  }
+
+  /* No two lanterns may reach the catch row on the same beat. */
+  function distinct(air, gust) {
+    const n = air.map(l => landing(l, gust).n);
+    return new Set(n).size === n.length;
+  }
+
+  /* ---- scoring ---- */
+  function award(s, pts) {
+    const before = s.total;
+    s.total += pts * (s.double ? 2 : 1);
+    for (const th of [200, 500]) {
+      if (Math.floor((s.total - th) / 1000) > Math.floor((before - th) / 1000)) {
+        if (s.misses) { s.misses = 0; s.events.push('clear'); }
+        else { s.double = true; s.events.push('double'); }
+      }
+    }
+  }
+
+  function catchNow(s) {
+    for (const l of s.air.slice()) {
+      if (l.row === CATCH && l.col === s.pos && l.type === s.up && s.bins[l.type] < CAP) {
+        s.air.splice(s.air.indexOf(l), 1);
+        untie(s, l);
+        s.bins[l.type]++;
+        award(s, 1);
+        s.react = { kind: 'cheer', left: 1 };
+        s.events.push('catch' + l.type);
+        if (s.bins[l.type] === CAP) s.events.push('full');
+      }
+    }
+  }
+
+  function untie(s, l) {
+    if (l.twin) for (const o of s.air) if (o.twin === l.twin) o.twin = 0;
+    l.twin = 0;
+  }
+
+  /* ---- player actions ---- */
+  function act(s, a) {
+    if (s.phase !== 'play') return;
+    if (a === 'left' || a === 'right') {
+      const to = s.pos + (a === 'left' ? -1 : 1);
+      if (to < 0 || to > 6) return;
+      s.pos = to;
+      s.events.push('move');
+      const t = to === 0 ? 'E' : to === 6 ? 'T' : null;
+      if (t && s.bins[t]) {
+        const n = s.bins[t], pay = PAY[n] * (s.double ? 2 : 1);
+        s.bins[t] = 0;
+        s.dock = { type: t, n, pay, left: 3 };
+        award(s, PAY[n]);
+        s.events.push('dock' + n);
+      }
+    } else {
+      const want = a === 'swap' ? other(s.up) : a === 'ember' ? 'E' : a === 'tide' ? 'T' : s.up;
+      if (want === s.up) return;
+      s.up = want;
+      s.events.push('swap');
+    }
+    catchNow(s);
+  }
+
+  /* ---- one beat ---- */
+  function tick(s) {
+    s.beat++;
+    s.windy = 0; s.hop = null;
+    if (s.react && --s.react.left < 0) s.react = null;
+    if (s.dock && --s.dock.left <= 0) s.dock = null;
+    if (s.phase === 'over') return;
+    if (s.phase === 'miss') {
+      if (--s.phaseT > 0) return;
+      s.lost = null;
+      if (s.misses >= 3) { s.phase = 'over'; s.events.push('over'); return; }
+      s.phase = 'play'; s.wait = 1;
+      return;
+    }
+
+    // Lanterns whose beat in the catch row is up: hop once off the cart, otherwise go out.
+    const hops = [], stay = [];
+    let lost = null;
+    for (const l of s.air) {
+      if (l.row < CATCH) stay.push(l);
+      else if (l.col === s.pos && !l.hopped) hops.push(l);
+      else lost = lost || l;
+    }
+    if (lost) {
+      s.misses++; s.double = false;
+      s.phase = 'miss'; s.phaseT = MISS_BEATS;
+      s.lost = { type: lost.type, col: lost.col, onCart: lost.col === s.pos };
+      s.air = []; s.gust = null; s.gustWait = Math.max(s.gustWait, 8);   // the sky clears, so misses never cascade
+      s.react = null; s.dock = null;
+      s.events.push('miss');
+      return;
+    }
+
+    // Either everything falls one row, or the gust carries everything sideways instead.
+    const gusting = s.gust && --s.gust.in === 0;
+    if (gusting) {
+      for (const l of stay) l.col = blow(l.col, s.gust.dir);
+      s.windy = s.gust.dir; s.gust = null;
+      s.gustWait = Math.round(26 - 11 * pace(s.total).x + rand(s) * 9);
+      s.events.push('gust');
+    } else {
+      for (const l of stay) l.row++;
+      if (stay.length) s.events.push('fall');
+    }
+    s.air = stay;
+    for (const l of hops) hop(s, l);
+    catchNow(s);
+    if (!s.gust && !gusting) maybeGust(s);
+    if (!gusting && --s.wait <= 0) spawn(s);
+  }
+
+  /* A lantern turned away by the cart. It favours the column nearer its own dock, but takes
+     another height or side if that is what keeps everything in the air catchable. */
+  function hop(s, l) {
+    untie(s, l);
+    l.hopped = true;
+    const home = l.type === 'E' ? -1 : 1, from = l.col, options = [];
+    for (const d of [home, -home]) for (const row of [CATCH - 2, CATCH - 3, CATCH - 4])
+      if (from + d >= 1 && from + d <= COLS) options.push({ d, row });
+    const put = o => { l.col = from + o.d; l.row = o.row; return [...s.air, l]; };
+    const best = options.find(o => { const a = put(o); return distinct(a, s.gust) && catchable(s, a, s.gust, 0); })
+              || options.find(o => distinct(put(o), s.gust))
+              || options.find(o => !s.air.some(k => k.col === from + o.d && k.row === o.row)) || options[0];
+    s.air = put(best);
+    s.hop = { col: from, d: best.d };
+    s.react = { kind: 'oops', left: 1 };
+    s.events.push('hop');
+  }
+
+  function maybeGust(s) {
+    if (--s.gustWait > 0 || s.total < 10) return;
+    const first = rand(s) < 0.5 ? -1 : 1;
+    for (const dir of [first, -first]) {
+      const gust = { dir, in: WARN };
+      if (catchable(s, s.air, gust, 1)) { s.gust = gust; s.events.push('warn'); return; }
+    }
+  }
+
+  /* Choose the next lantern (or, in Game B, sometimes a twin pair) at random from those that pass the search. */
+  function spawn(s) {
+    const { x } = pace(s.total);
+    if (!(s.mode === 'B' && rand(s) < 0.4 && drop(s, x, true))) drop(s, x, false);
+  }
+  function drop(s, x, twins) {
+    const list = [];
+    const lean = -0.25 + 0.7 * x;                 // later on, lanterns prefer to be farther from the last one
+    for (let col = 1; col <= COLS; col++) for (const type of ['E', 'T']) {
+      const again = type !== s.lastType ? 1.2 : s.run >= 3 ? 0.02 : 0.8;   // long runs of one kind are rare, but never ruled out
+      const w = Math.exp(lean * Math.abs(col - s.lastCol)) * again;
+      for (const d of twins ? [-1, 1] : [0]) if (col + d >= 1 && col + d <= COLS) list.push({ col, type, d, w });
+    }
+    while (list.length) {
+      let r = rand(s) * list.reduce((a, c) => a + c.w, 0), i = 0;
+      while (i < list.length - 1 && (r -= list[i].w) > 0) i++;
+      const c = list.splice(i, 1)[0];
+      const add = [{ id: s.nextId, type: c.type, col: c.col, row: 0, hopped: false, twin: c.d ? s.nextId : 0 }];
+      if (c.d) add.push({ id: s.nextId + 1, type: other(c.type), col: c.col + c.d, row: -1, hopped: false, twin: s.nextId });
+      const air = [...s.air, ...add];
+      if (!distinct(air, s.gust) || !catchable(s, air, s.gust, 1)) continue;
+      const last = add[add.length - 1];
+      s.air = air;
+      s.nextId += 2;
+      s.run = last.type === s.lastType && !c.d ? s.run + 1 : 1;
+      s.lastType = last.type; s.lastCol = last.col;
+      s.wait = Math.max(1, Math.round(2.5 - 1.6 * x + rand(s) * 1.4)) + (c.d ? 1 : 0);
+      s.events.push('spawn');
+      return true;
+    }
+    s.wait = 1;                                   // nothing fair to add right now: try again next beat
+    return false;
+  }
+
+  /* The only way in: returns a new state and leaves the old one untouched. */
+  function step(prev, input) {
+    const s = { ...prev, bins: { ...prev.bins }, air: prev.air.map(l => ({ ...l })), events: [],
+                gust: prev.gust && { ...prev.gust }, react: prev.react && { ...prev.react }, dock: prev.dock && { ...prev.dock } };
+    if (input === 'tick') tick(s); else act(s, input);
+    return s;
+  }
+
+  /* A player for the clock-mode demo and for tests: looks ahead and returns one action. */
+  function plan(s) {
+    const due = dueList(s.air, s.gust), end = Math.max(due.length, 8);
+    let cur = new Map([[pack(s.pos, s.up === 'E' ? 0 : 1, s.bins.E, s.bins.T), { v: 0, first: null }]]);
+    for (let b = 0; b < end; b++) {
+      const next = new Map(), need = due[b] || [];
+      for (const [code, node] of cur) for (let a = 0; a < 4; a++) {
+        let pos = (code / 72) | 0, up = ((code / 36) | 0) % 2, n = [((code / 6) | 0) % 6, code % 6], v = node.v, got = 0;
+        const take = () => need.forEach((d, i) => {
+          const k = d.type === 'E' ? 0 : 1;
+          if (!((got >> i) & 1) && d.col === pos && k === up && n[k] < CAP) { n[k]++; got |= 1 << i; v += 1; }
+        });
+        take();
+        if (a === 1) { if (pos === 0) continue; if (--pos === 0) { v += PAY[n[0]]; n[0] = 0; } }
+        if (a === 2) { if (pos === 6) continue; if (++pos === 6) { v += PAY[n[1]]; n[1] = 0; } }
+        if (a === 3) up ^= 1;
+        if (a) v -= 0.05 + 0.002 * b;               // no needless moves, and rather now than later
+        take();
+        need.forEach((d, i) => { if (!((got >> i) & 1)) v -= 100; });
+        const c = pack(pos, up, n[0], n[1]), old = next.get(c), first = node.first === null ? a : node.first;
+        if (!old || old.v < v) next.set(c, { v, first });
+      }
+      cur = next;
+    }
+    let best = null;
+    for (const [code, node] of cur) {
+      const pos = (code / 72) | 0, e = ((code / 6) | 0) % 6, t = code % 6;
+      const v = node.v - 0.2 * Math.abs(pos - 3) - (e > 4 ? 3 : e > 3 ? 0.4 : 0) - (t > 4 ? 3 : t > 3 ? 0.4 : 0);
+      if (!best || v > best.v) best = { v, first: node.first };
+    }
+    return [null, 'left', 'right', 'swap'][best.first || 0];
+  }
+
+  return { COLS, ROWS, CATCH, CAP, PAY, WARN, create, step, plan, pace, landing, catchable, distinct };
+})();
+
+/* =====================================================================================
+   2. FIGURES - each LCD picture is drawn once in <defs>, then placed three times per
+   position: a faint ghost, an offset shadow, and the lit crystal.
+   Origin of lanterns: centre. Origin of cart, Marlo and Wren: the ground under them.
+   ===================================================================================== */
+const Fig = (() => {
+  const P = (d, c = 'i') => `<path d="${d}" class="${c}"/>`;
+  const L = (d, w, c = 'is') => `<path d="${d}" class="${c}" stroke-width="${w}"/>`;
+  const C = (x, y, r, c = 'i') => `<circle cx="${x}" cy="${y}" r="${r}" class="${c}"/>`;
+  const G = (t, ...a) => `<g transform="${t}">${a.join('')}</g>`;
+  const flame = 'M1,-11.5C7,-5 10,0 8.5,6C7.5,10.5 4,12.5 0,12.5C-4.5,12.5 -8.5,10 -8.5,5C-8.5,1 -5.5,-1 -4,-4.5C-3,-2.500 -2,-1.5 -1,-1.5C1,-4 2,-7 1,-11.5Z';
+  const drop = 'M0,3.5C3,6.5 3,11 0,11C-3,11 -3,6.5 0,3.5Z';
+  const wave = (x, y, s, n = 3) => `M${x},${y}q${s / 2},${-s * .72} ${s},0` + `t${s},0`.repeat(n - 1);
+
+  const f = {};
+
+  /* --- lanterns: ember is a solid angular box with a light flame, tide an open round one with dark waves --- */
+  f.lanE = L('M0,-24V-19', 2.6) + P('M-8,-19.5H8L13,-14H-13Z') + P('M-14,-12H14L22,1L14,14.500H-14L-22,1Z') +
+           G('translate(0,1)', P(flame, 'k'), P(drop)) + P('M-9,16.5H9L6,20H-6Z') + L('M0,20V24', 2.6);
+  f.lanT = L('M0,-24V-20', 2.6) + `<rect x="-8" y="-21.500" width="16" height="4.500" rx="2" class="i"/>` +
+           `<ellipse cx="0" cy="0" rx="20" ry="16" class="o" stroke-width="4"/>` +
+           L(wave(-12, -2.500, 8), 3.4) + L(wave(-12, 6.5, 8), 3.4) +
+           `<rect x="-6" y="17.500" width="12" height="3" rx="1.500" class="i"/>` + C(-4.5, 23, 1.7) + C(0, 24, 1.7) + C(4.5, 23, 1.7);
+
+  /* --- lantern that has gone out: dark, crooked, torn, with two frames of smoke --- */
+  f.outE = G('translate(0,-15) rotate(17)', P('M-14,-12H14L22,1L14,14.500H-14L-22,1Z', 'o" stroke-width="3.500'), L('M-7,-11L-2,-2L-9,4L-3,13M9,-11L6,-3', 2.6), L('M-8,-16H8', 4));
+  f.outT = G('translate(0,-15) rotate(-14)', `<ellipse rx="20" ry="15" class="o" stroke-width="3.500"/>`, L('M-6,-14L-1,-5L-8,1L-1,13M9,-12L5,-3', 2.6), L('M-7,-19H7', 4));
+  f.smokeA = L('M0,0C-9,-8 7,-14 0,-24C-6,-32 4,-36 3,-42', 4);
+  f.smokeB = L('M0,0C9,-8 -7,-14 1,-24C8,-33 -5,-38 4,-48M10,-20C15,-26 9,-31 13,-37', 3.4);
+
+  /* --- the sorting cart, with one bin raised and the other stowed below --- */
+  const cartBase = C(-20, -9.5, 9.5) + C(-20, -9.5, 3.4, 'k') + C(20, -9.5, 9.5) + C(20, -9.5, 3.4, 'k') +
+    `<rect x="-35" y="-25" width="70" height="6" rx="2" class="i"/>` +
+    L('M-30,-24L-25,-60M30,-24L25,-60', 4) + L('M-34,-23L-47,-42', 4.5) + L('M34,-23C44,-26 45,-34 45,-44V-78', 3.4);
+  f.cartE = cartBase + `<path d="M-17,-47H17C17,-35 10,-29 0,-29C-10,-29 -17,-35 -17,-47Z" class="o" stroke-width="3"/>` + L(wave(-9, -39, 6), 2.4) +
+    `<rect x="-35" y="-98" width="70" height="6.500" class="i"/>` + P('M-31,-89.500H31L22,-54H-22Z') + G('translate(0,-72.500) scale(1.25)', P(flame, 'k'), P(drop));
+  f.cartT = cartBase + P('M-18,-47H18L12,-29H-12Z') + G('translate(0,-38.500) scale(.6)', P(flame, 'k')) +
+    `<rect x="-35" y="-98" width="70" height="6.500" rx="3.200" class="i"/>` + `<path d="M-29,-90C-31,-66 -17,-55 0,-55C17,-55 31,-66 29,-90Z" class="o" stroke-width="4.200"/>` +
+    L(wave(-18, -77, 12), 3.8) + L(wave(-12, -66, 8), 3.6);
+  f.tipE = G('rotate(17,20,0)', f.cartE);
+  f.tipT = G('rotate(17,20,0)', f.cartT);
+
+  /* --- Marlo the badger: posed from joints, facing right --- */
+  function badgerHead(mood) {
+    const eye = mood === 'cheer' ? L('M4,-1.500q3.500,-5 7,0', 2.6, 'ks') : mood === 'oops' ? C(7, -2.5, 4.6, 'k') + C(8, -2.5, 1.9)
+              : mood === 'sad' ? L('M4,-3q3.500,4 7,1', 2.6, 'ks') : C(7, -2.5, 2.3, 'k');
+    const mouth = mood === 'cheer' ? P('M8,7H19C19,14 11,16 8,7Z') : mood === 'oops' ? C(14, 10, 2.9) : mood === 'sad' ? L('M10,12q4,-4 8,-1', 2.2) : L('M9,9q5,3 9,0', 2.2);
+    return C(-9, -13, 5.2) + C(-9, -13, 2, 'k') +
+      `<path d="M-16,3C-18,-10 -8,-17 3,-15.500C11,-14.500 17,-7 25,0C28,3 27,8 22,9.500C15,13 5,15 -4,14C-11,13 -15,10 -16,3Z" class="o" stroke-width="3"/>` +
+      P('M22,1C14,-6 8,-9 -2,-9.500C-9,-9.500 -14,-6 -16,-1L-15,6C-9,2 -2,1 5,2C11,3 17,4 22,1Z') + eye + C(24.5, 3.5, 3.8) + mouth;
+  }
+  function marlo(p) {
+    const [hx, hy] = p.hip, [cx, cy] = p.chest;
+    const line = (x, y, pts) => `M${x},${y}L` + pts.map(q => q.join(',')).join('L');
+    const arm = a => L(line(cx, cy + 2, a), 12, 'ks') + L(line(cx, cy + 2, a), 7.5) + C(...a[a.length - 1], 5);   // light rim, so an arm shows over the body
+    const boot = ([x, y]) => P(`M${x - 5},${y + 2}C${x - 6},${y - 5} ${x + 3},${y - 6} ${x + 9},${y - 1}Q${x + 11},${y + 2} ${x + 8},${y + 2}Z`);
+    const leg = g => L(line(hx, hy, g), 9.5) + boot(g[g.length - 1]);
+    const sc = p.scarf || [-13, 4];
+    return L(`M${hx - 6},${hy - 2}Q${hx - 17},${hy - 2} ${hx - 19},${hy - 10}`, 7) +         // tail
+      p.legs.map(leg).join('') +
+      (p.back ? arm(p.back) : '') +
+      L(`M${hx},${hy}L${cx},${cy}`, 27) +                                                    // body
+      L(`M${hx + 7},${hy + 3}Q${(hx + cx) / 2 + 9},${(hy + cy) / 2} ${cx + 7},${cy - 2}`, 2.4, 'ks') +   // waistcoat edge and buttons
+      C(hx + 1, hy - 3, 1.8, 'k') + C((hx + cx) / 2 + 2, (hy + cy) / 2 - 3, 1.8, 'k') +
+      (p.front ? arm(p.front) : '') +
+      L(`M${cx - 6},${cy - 11}q${sc[0] / 2},${sc[1] - 4} ${sc[0]},${sc[1]}`, 10) + L(`M${cx - 6},${cy - 11}q${sc[0] / 2},${sc[1] - 4} ${sc[0]},${sc[1]}`, 5.5, 'ks') +
+      L(`M${cx - 9},${cy - 10}L${cx + 9},${cy - 10}`, 11.5) + L(`M${cx - 9},${cy - 10}L${cx + 9},${cy - 10}`, 6.5, 'ks') +
+      L(`M${cx - 4},${cy - 13}v6M${cx + 4},${cy - 13}v6`, 2) +                               // scarf stripes
+      G(`translate(${p.head[0]},${p.head[1]}) rotate(${p.head[2]})`, badgerHead(p.mood)) + (p.extra || '');
+  }
+  const grip = [19, -42];
+  // Base poses, one per place on the bridge
+  f.mPush  = marlo({ hip: [-10, -23], chest: [2, -41], legs: [[[-17, -13], [-26, -2]], [[0, -14], [-2, -2]]], front: [[10, -34], grip], head: [10, -62, 6], scarf: [-15, -2] });
+  f.mTrot  = marlo({ hip: [-6, -27], chest: [-2, -46], legs: [[[-16, -20], [-23, -13]], [[5, -18], [6, -2]]], front: [[8, -36], grip], head: [4, -67, -5], scarf: [-16, -5] });
+  f.mLook  = marlo({ hip: [-6, -25], chest: [-7, -46], legs: [[[-10, -13], [-12, -2]], [[-1, -13], [1, -2]]], front: [[6, -37], grip], back: [[-25, -54], [-31, -75]], head: [-2, -67, -24], scarf: [-10, 10] });
+  f.mStride = marlo({ hip: [-7, -24], chest: [-2, -44], legs: [[[-16, -15], [-20, -2]], [[4, -16], [10, -2]]], front: [[9, -35], grip], head: [5, -65, 0], scarf: [-16, 1] });
+  f.mBrake = marlo({ hip: [-15, -21], chest: [-14, -43], legs: [[[-8, -11], [-4, -2]], [[-3, -14], [7, -3]]], front: [[2, -45], grip], head: [-9, -64, -10], scarf: [12, -8] });
+  f.mDock  = marlo({ hip: [-7, -25], chest: [-7, -46], legs: [[[-12, -13], [-14, -2]], [[-1, -13], [0, -2]]], front: [[7, -40], grip], back: [[-20, -38], [-13, -28]], head: [-1, -67, 3], scarf: [-9, 10] });
+  // Reactions
+  f.mCheer = marlo({ hip: [-6, -27], chest: [-5, -48], legs: [[[-13, -15], [-17, -2]], [[2, -15], [5, -2]]], back: [[-25, -58], [-31, -80]], front: [[13, -50], [25, -63]], head: [-7, -70, -26], mood: 'cheer', scarf: [-13, 9] });
+  f.mOops  = marlo({ hip: [-7, -24], chest: [-6, -44], legs: [[[-6, -13], [-15, -2]], [[-6, -13], [3, -2]]], back: [[-22, -48], [-18, -66]], front: [[12, -42], [15, -58]], head: [-5, -65, 4], mood: 'oops', scarf: [-13, 8],
+                     extra: L('M-27,-80l-5,-5M-20,-88l-3,-6M10,-88l3,-6M18,-82l5,-5', 2.8) });
+  f.mSad   = marlo({ hip: [-13, -13], chest: [-14, -32], legs: [[[-2, -16], [6, -3]], [[2, -12], [14, -3]]], front: [[-3, -24], [6, -18]], head: [-7, -50, 24], mood: 'sad', scarf: [-9, 12] });
+  f.mTip   = marlo({ hip: [-3, -29], chest: [6, -48], legs: [[[-12, -18], [-18, -3]], [[4, -16], [3, -3]]], front: [[20, -46], [30, -56]], head: [12, -70, -4], mood: 'cheer', scarf: [-15, 6] });
+
+  /* --- Wren: a small round bird with a cocked tail. Origin: the perch under her feet, facing the bin --- */
+  const wrenBody = (mood, wing, tail = 'M7,-11L16,-25') =>
+    L(tail, 6.5) + C(0, -11, 9.5) + C(-6, -20, 7) + P('M-11.500,-22L-20,-20L-11.500,-17Z') +
+    P('M-6,-10C-3,-4 3,-3 7,-6C6,-12 0,-15 -6,-10Z', 'k') + L('M-10,-24.500Q-5,-27 0,-22', 2, 'ks') +
+    (mood === 'oops' ? C(-7, -20, 2.8, 'k') + C(-7, -20, 1.2) : mood === 'cheer' ? L('M-9.500,-19.500q2.500,-3 5,0', 2, 'ks') : C(-7, -20.5, 1.7, 'k')) + (wing || '');
+  f.wPerch = L('M-3,0V-4M3,0V-4', 2.4) + wrenBody('', L('M-3,-9q5,4 9,1', 2.2)) ;
+  f.wFlap  = G('translate(0,-5)', wrenBody('', P('M-5,-14C-9,-28 -3,-42 11,-49C9.500,-44 11,-41 15,-40C12,-36 13,-33 16,-31C12,-29 10,-22 7,-11Z'), 'M7,-10L20,-9'), L('M-2,-1l-3,4M3,-1l1,4', 2.2));
+  f.wCheer = G('translate(0,-9)', wrenBody('cheer', P('M2,-14C8,-24 20,-28 27,-24C20,-20 17,-12 6,-8Z') + P('M-9,-12C-16,-12 -24,-6 -26,2C-18,-1 -12,0 -5,-5Z')), L('M-24,-34v-9l7,-2v9', 2.4), C(-26, -33.5, 2.8), C(-19, -35.5, 2.8));
+  f.wOops  = G('translate(0,-2)', wrenBody('oops', P('M-2,-13C6,-16 14,-8 15,1C9,-3 3,-2 -2,-6Z') + P('M-20,-20L-11,-25L-12,-21Z')), L('M-12,-33l-3,-6M-4,-34v-7M4,-31l4,-5', 2.6));
+
+  /* --- weathervane and wind --- */
+  f.vaneR = L('M-32,0H26', 5) + P('M22,-13L47,0L22,13L28,0Z') + P('M-50,-13H-33L-24,0L-33,13H-50L-41,0Z') + C(0, 0, 7) + C(0, 0, 2.6, 'k');
+  f.vaneC = C(0, 0, 7) + C(0, 0, 2.6, 'k') + P('M0,-20L6,-9H-6Z') + L('M-13,0H13', 5) + P('M0,16L5,9H-5Z');
+  f.chev  = P('M-7,-10L6,0L-7,10L-2,0Z');
+  f.gustR = L('M-31,0H12C25,0 25,-15 14,-15C7,-15 6,-7 12,-6', 4.4) + L('M-22,10H22C33,10 33,24 22,23', 3.8) + L('M-34,-9H-12', 3.2);
+
+  /* --- small things --- */
+  f.hop   = `<path d="M-36,24Q-18,-34 25,-22" class="is" stroke-width="3.600" stroke-dasharray=".1 9"/>` + P('M22,-32L37,-19L20,-13Z');
+  f.bang  = P('M-3.500,-11H3.500L2.200,3H-2.200Z') + C(0, 8, 2.9);
+  f.snuff = G('scale(.86)', P('M-12,-9H12L18,1L12,12H-12L-18,1Z', 'o" stroke-width="4'), L('M-5,-9L0,-1L-6,4L0,12', 2.8), L('M-7,-14H7', 4), L('M1,-17C-5,-22 6,-24 1,-30', 2.8));
+  f.pipE  = G('scale(.74)', f.lanE); f.pipT = G('scale(.74)', f.lanT);
+  f.pourE = G('translate(6,0) rotate(-30) scale(.56)', f.lanE) + G('translate(-5,27) rotate(24) scale(.56)', f.lanE) + G('translate(5,53) rotate(-12) scale(.56)', f.lanE);
+  f.pourT = G('translate(-6,0) rotate(30) scale(.56)', f.lanT) + G('translate(5,27) rotate(-24) scale(.56)', f.lanT) + G('translate(-5,53) rotate(12) scale(.56)', f.lanT);
+  f.band  = `<rect x="-27" y="-10" width="54" height="20" rx="3" class="o" stroke-width="3"/><text class="tx" y="5.500" font-size="15" letter-spacing=".5" text-anchor="middle">FULL</text>`;
+  f.plus  = L('M-6,0H6M0,-6V6', 4);
+
+  /* --- seven-segment digits, 24 x 42 --- */
+  const bar = (x, y) => `M${x},${y}l3,-3h12l3,3l-3,3h-12z`, post = (x, y) => `M${x},${y}l3,3v11.500l-3,3l-3,-3v-11.500z`;
+  f.sa = P(bar(3, 3)); f.sg = P(bar(3, 21.5)); f.sd = P(bar(3, 40));
+  f.sf = P(post(3, 3.7)); f.sb = P(post(21, 3.7)); f.se = P(post(3, 22.2)); f.sc = P(post(21, 22.2));
+  f.colon = C(0, 13, 3.4) + C(-1.5, 30, 3.4);
+
+  const words = { gameA: ['GAME A', 17], gameB: ['GAME B', 17], pause: ['PAUSE', 17], over: ['GAME OVER', 17], dbl: ['DOUBLE POINTS', 15.5], am: ['AM', 15], pm: ['PM', 15],
+                  lap: ['1000+', 14], fullE: ['FULL', 16], fullT: ['FULL', 16], demo: ['CLOCK', 17] };
+  for (const [k, [t, size]] of Object.entries(words)) f['t_' + k] = `<text class="tx" font-size="${size}" letter-spacing=".6" text-anchor="middle">${t}</text>`;
+  return f;
+})();
+
+/* =====================================================================================
+   3. DEVICE - printed scenery, segment positions, and state -> lit segments.
+   ===================================================================================== */
+const Device = (() => {
+  const $ = id => document.getElementById(id);
+  const X = [72, 198, 324, 450, 576, 702, 828];         // cart positions 0..6
+  const Y = r => 98 + r * 45;                            // lantern rows
+  const DECK = 447;
+  const cellX = (c, r) => X[c] + (r >= Core.CATCH ? 0 : r % 2 ? 8 : -8);   // lanterns sway as they drift down
+  const segs = {};
+  let lit = new Set();
+
+  /* ---- printed scenery that is easier to generate than to type ---- */
+  function scenery() {
+    const roofs = [
+      { wall: '#ecd9bd', roof: '#d59a80', path: 'M-64,94L0,52L64,94Z' },
+      { wall: '#e2d3df', roof: '#b795b4', path: 'M-60,94V80H-44V68H-26V56H26V68H44V80H60V94Z' },
+      { wall: '#e9e0c9', roof: '#c7a35f', path: 'M-64,94C-40,90 -30,74 -22,62H22C30,74 40,90 64,94Z' },
+      { wall: '#d8dbe2', roof: '#95a2c0', path: 'M-64,94L-34,58H34L64,94ZM34,62V46H48V74Z' },
+      { wall: '#edd5c9', roof: '#c98d7c', path: 'M-62,94C-62,70 -26,74 0,50C26,74 62,70 62,94Z' }
+    ];
+    let h = '';
+    roofs.forEach((r, i) => {
+      const win = (x, y) => `<path d="M${x - 8},${y + 24}V${y + 7}Q${x},${y - 5} ${x + 8},${y + 7}V${y + 24}Z" fill="#fbeab4" stroke="#c4a98f" stroke-width="1.600"/><path d="M${x},${y + 2}V${y + 24}M${x - 8},${y + 13}H${x + 8}" stroke="#c4a98f" stroke-width="1.200"/>`;
+      h += `<g transform="translate(${X[i + 1]},0)"><rect x="-57" y="90" width="114" height="316" fill="${r.wall}"/>` +
+           `<path d="M-57,94V406M57,94V406" stroke="#b9a7ae" stroke-width="1.800"/><path d="M-57,250H57" stroke="#cfc0bd" stroke-width="2.500"/>` +
+           [-41, 41].map(x => win(x, 122) + win(x, 196) + win(x, 276) + win(x, 346)).join('') +
+           `<path d="${r.path}" fill="${r.roof}" stroke="#8a6f86" stroke-width="2" stroke-linejoin="round"/><path d="${r.path}" fill="url(#roofA)"/><path d="M-62,95H62" stroke="#a58a98" stroke-width="3.500"/></g>`;
+    });
+    // Festival bunting strung between the houses, high up where nothing falls in front of it for long
+    for (let i = 0; i < 4; i++) {
+      const x = X[i + 1] + 57;
+      h += `<path d="M${x - 8},108Q${x + 6},120 ${x + 20},108" fill="none" stroke="#9a8296" stroke-width="1.500"/><path d="M${x - 3},112l7,1l-4,8zM${x + 8},113l7,-1l-3,8z" fill="${i % 2 ? '#7fb4bb' : '#dd9a5c'}"/>`;
+    }
+    h += `<path d="M450,62V48" stroke="#6d5a78" stroke-width="4"/><path d="M438,62H462L456,54H444Z" fill="#8a6f86"/>`;
+    $('houses').innerHTML = h;
+
+    const stones = 'M4,190H22M108,190H128M4,232H16M114,232H128M4,276H18M112,276H128M4,318H12M4,360H10';
+    $('towers').innerHTML =
+      // left: ember dock, square and angular, with a stove in the arch
+      `<path d="M2,152H130V448H2Z" fill="#e6cbb2" stroke="#a38a90" stroke-width="2"/><path d="${stones}" stroke="#c4a694" stroke-width="2"/>
+       <path d="M-8,154L66,92L140,154Z" fill="#d08a63" stroke="#8a5f5c" stroke-width="2.500" stroke-linejoin="round"/><path d="M-8,154L66,92L140,154Z" fill="url(#roofA)"/>
+       <path d="M44,166H88L106,196L88,226H44L26,196Z" fill="#d9682a" stroke="#7d3517" stroke-width="3" stroke-linejoin="round"/>
+       <path transform="translate(66,196) scale(1.900)" d="M1,-11.500C7,-5 10,0 8.500,6C7.500,10.500 4,12.500 0,12.500C-4.500,12.500 -8.500,10 -8.500,5C-8.500,1 -5.500,-1 -4,-4.500C-3,-2.500 -2,-1.500 -1,-1.500C1,-4 2,-7 1,-11.500Z" fill="#fde2a4"/>
+       <rect x="20" y="240" width="92" height="48" rx="4" fill="#ece2d0" stroke="#8a5f5c" stroke-width="2.500"/>
+       <path d="M12,448V336L34,310H98L120,336V448Z" fill="#f6e3c3" stroke="#a38a90" stroke-width="2.500"/>
+       <path d="M12,448V404H34V448Z" fill="#c9774a"/><path d="M15,444c0,-14 6,-14 8,-28c7,9 9,16 7,28z" fill="#fbd27a"/>` +
+      // right: tide dock, domed and round, with a basin in the arch
+      `<path d="M770,152H898V448H770Z" fill="#c9d6d8" stroke="#8291a0" stroke-width="2"/><path d="${stones}" transform="translate(768,0)" stroke="#a9bcc2" stroke-width="2"/>
+       <path d="M762,154C764,104 806,94 834,90C862,94 904,104 906,154Z" fill="#7fa9b6" stroke="#4f7285" stroke-width="2.500"/><path d="M762,154C764,104 806,94 834,90C862,94 904,104 906,154Z" fill="url(#roofA)"/>
+       <circle cx="834" cy="196" r="32" fill="#3f8c9e" stroke="#1f5566" stroke-width="3"/>
+       <path d="M814,190q6.700,-10 13.300,0t13.300,0t13.300,0M814,206q6.700,-10 13.300,0t13.300,0t13.300,0" fill="none" stroke="#e3f6f4" stroke-width="5" stroke-linecap="round"/>
+       <rect x="788" y="240" width="92" height="48" rx="18" fill="#ece2d0" stroke="#4f7285" stroke-width="2.500"/>
+       <path d="M780,448V356C780,296 888,296 888,356V448Z" fill="#e4edea" stroke="#8291a0" stroke-width="2.500"/>
+       <path d="M866,448V414H888V448Z" fill="#5fa5b3"/><path d="M866,420q3.700,-5 7.300,0t7.300,0t7.300,0" fill="none" stroke="#e3f6f4" stroke-width="2.500"/>` +
+      `<g font-size="12.500" font-weight="800" text-anchor="middle" letter-spacing=".5"><text x="66" y="303" fill="#7d3517">EMBER DOCK</text><text x="834" y="303" fill="#1f5566">TIDE DOCK</text></g>` +
+      `<g font-size="12.500" font-weight="800" fill="#4c3d5c" letter-spacing=".5"><text x="18" y="18">MISS</text><text x="604" y="16">HIGH</text></g>`;
+
+    // printed labels on the plaques: what each lantern in the bin is worth at the dock
+    let p = `<g font-weight="800" fill="#4c3d5c" text-anchor="middle"><g font-size="13"><text x="136" y="489" fill="#9a441a">EMBER</text><text x="766" y="489" fill="#1f5f72">TIDE</text></g><g font-size="12">`;
+    Core.PAY.slice(1).forEach((v, i) => { p += `<text x="${184 + i * 36}" y="521">${v}</text><text x="${572 + i * 36}" y="521">${v}</text>`; });
+    p += '</g></g>';
+    $('print').insertAdjacentHTML('beforeend', p);
+  }
+
+  /* ---- segments ---- */
+  function seg(id, fig, t, opt = {}) { segs[id] = { fig, t, ...opt }; }
+
+  function digit(name, x, y, scale) {
+    for (const k of 'abcdefg') seg(name + k, 's' + k, `translate(${x},${y}) scale(${scale}) skewX(-5)`);
+  }
+
+  function layout() {
+    const at = (x, y, more = '') => `translate(${x},${y}) ${more}`;
+    for (let c = 1; c <= 5; c++) for (let r = 0; r < Core.ROWS; r++) {
+      const tilt = r >= Core.CATCH ? 0 : (r % 2 ? 5 : -5);
+      for (const t of ['E', 'T']) seg(`l${t}${c}${r}`, 'lan' + t, at(cellX(c, r), Y(r), `rotate(${tilt})`));
+      if (r >= 2) seg(`bang${c}${r}`, 'bang', at(cellX(c, r) + 32, Y(r) - 2), { faint: 1 });
+      // string from a lantern to its twin, one row up and one column across (or straight up after an edge gust)
+      for (const d of [-1, 0, 1]) if (c + d >= 1 && c + d <= 5) {
+        const x1 = cellX(c, r), y1 = Y(r) - 24, x2 = cellX(c + d, r - 1), y2 = Y(r - 1) + 24, m = (x1 + x2) / 2;
+        const path = d ? `M${x1},${y1}C${x1 + d * 6},${y1 - 16} ${m},${y1 + 12} ${m + d * 14},${y1 - 2}S${x2 - d * 12},${y2 + 14} ${x2},${y2}` : `M${x1},${y1}L${x2},${y2}`;
+        Fig[`str${c}${r}${d}`] = `<path d="${path}" class="is" stroke-width="2.600"/>`;
+        seg(`str${c}${r}${d}`, `str${c}${r}${d}`, '', { ghost: 0 });
+      }
+    }
+    const base = ['mDock', 'mPush', 'mTrot', 'mLook', 'mStride', 'mBrake', 'mDock'];
+    for (let p = 0; p <= 6; p++) {
+      const flip = p === 0 ? 'scale(-1,1)' : '';                      // at the ember dock the pair face left
+      const cart = at(X[p], DECK, flip), man = at(X[p] + (p ? -66 : 66), DECK, flip), bird = at(X[p] + (p ? 45 : -45), DECK - 78, flip);
+      const birdUp = at(X[p] + (p ? 46 : -46), DECK - 80, flip);
+      for (const t of ['E', 'T']) {
+        seg(`cart${t}${p}`, 'cart' + t, cart);
+        if (p % 6 === 0) seg(`tip${t}${p}`, 'tip' + t, at(p ? 802 : 98, DECK, flip), { ghost: 0 });
+      }
+      seg(`band${p}`, 'band', at(X[p], DECK - 72), { ghost: 0 });                // FULL, across the raised bin
+      seg(`mBase${p}`, base[p], man);
+      if (p % 6) seg(`mCheer${p}`, 'mCheer', man, { faint: 1 }); else { seg(`mTip${p}`, 'mTip', at(p ? 736 : 164, DECK, flip), { faint: 1 }); seg(`wTip${p}`, 'wCheer', at(p ? 746 : 154, 332, flip), { ghost: 0 }); }
+      seg(`mOops${p}`, 'mOops', man, { faint: 1 });
+      seg(`mSad${p}`, 'mSad', man, { faint: 1 });
+      seg(`wPerch${p}`, 'wPerch', bird); seg(`wFlap${p}`, 'wFlap', bird, { faint: 1 });
+      seg(`wCheer${p}`, 'wCheer', birdUp, { faint: 1 }); seg(`wOops${p}`, 'wOops', bird, { faint: 1 });
+    }
+    for (let c = 1; c <= 5; c++) for (const t of ['E', 'T']) {
+      seg(`out${t}${c}`, 'out' + t, at(X[c], DECK));                 // on the deck
+      seg(`outUp${t}${c}`, 'out' + t, at(X[c], DECK - 98), { ghost: 0 });   // or on the rim of the wrong bin
+      if (t === 'E') for (const k of ['A', 'B']) {
+        seg(`smoke${k}${c}`, 'smoke' + k, at(X[c], DECK - 36), { faint: 1 });
+        seg(`smokeUp${k}${c}`, 'smoke' + k, at(X[c], DECK - 134), { ghost: 0 });
+      }
+    }
+    for (let g = 1; g <= 4; g++) {
+      const x = (X[g] + X[g + 1]) / 2;
+      seg(`hopR${g}`, 'hop', at(x, 282), { faint: 1 }); seg(`hopL${g}`, 'hop', at(x, 282, 'scale(-1,1)'), { faint: 1 });
+      for (const y of [g % 2 ? 152 : 196]) {
+        seg(`gustR${g}`, 'gustR', at(x, y), { faint: 1 }); seg(`gustL${g}`, 'gustR', at(x, y, 'scale(-1,1)'), { faint: 1 });
+      }
+    }
+    seg('vaneC', 'vaneC', at(450, 30)); seg('vaneR', 'vaneR', at(450, 30)); seg('vaneL', 'vaneR', at(450, 30, 'scale(-1,1)'));
+    for (let i = 0; i < Core.WARN; i++) {
+      seg(`chevR${i}`, 'chev', at(514 + i * 15, 30)); seg(`chevL${i}`, 'chev', at(386 - i * 15, 30, 'scale(-1,1)'));
+    }
+    for (let i = 0; i < 3; i++) seg(`miss${i}`, 'snuff', at(76 + i * 40, 32));
+    for (let i = 0; i < 5; i++) { seg(`binE${i}`, 'pipE', at(184 + i * 36, 487)); seg(`binT${i}`, 'pipT', at(572 + i * 36, 487)); }
+    seg('fullE', 't_fullE', at(136, 510)); seg('fullT', 't_fullT', at(766, 510));
+    seg('gameA', 't_gameA', at(234, 22)); seg('gameB', 't_gameB', at(234, 42));
+    seg('pause', 't_pause', at(412, 487)); seg('over', 't_over', at(450, 487), { ghost: 0 }); seg('clock', 't_demo', at(486, 487));
+    seg('dbl', 't_dbl', at(450, 513));
+    seg('am', 't_am', at(708, 24)); seg('pm', 't_pm', at(708, 44)); seg('lap', 't_lap', at(722, 34), { ghost: 0 });
+    seg('colon', 'colon', at(801, 7));
+    [732, 768, 810, 846].forEach((x, i) => digit('d' + i, x, 7, 1));
+    [604, 621, 638].forEach((x, i) => digit('h' + i, x, 22, .56));
+    for (const [n, x] of [['pe', 30], ['pt', 798]]) { seg(n + '+', 'plus', at(x + 4, 264)); digit(n + '0', x + 17, 247, .82); digit(n + '1', x + 44, 247, .82); }
+    seg('pourE', 'pourE', at(20, 374), { faint: 1 }); seg('pourT', 'pourT', at(880, 374), { faint: 1 });
+  }
+
+  function build() {
+    scenery(); layout();
+    $('defs').insertAdjacentHTML('beforeend', Object.entries(Fig).map(([k, v]) => `<g id="f-${k}">${v}</g>`).join(''));
+    const make = (filter, attrs) => Object.entries(segs).filter(filter).map(([id, s]) => `<use href="#f-${s.fig}" transform="${s.t}" ${attrs(id, s)}/>`).join('');
+    $('ghosts').innerHTML = make(([, s]) => s.ghost !== 0, (id, s) => s.faint ? 'class="faint"' : '');
+    $('shadows').innerHTML = make(() => true, (id, s) => `data-s="${id}"` + (/^(t_|s[a-g]$|band|plus|colon|chev|pip|bang)/.test(s.fig) ? ' x="-1.700" y="-2.200"' : ''));
+    $('lit').innerHTML = make(() => true, id => `data-s="${id}"`);
+    for (const layer of ['shadows', 'lit']) for (const el of $(layer).children) (segs[el.dataset.s].els = segs[el.dataset.s].els || []).push(el);
+  }
+
+  /* ---- which segments are lit for a given view ---- */
+  const GLYPH = { 0: 'abcdef', 1: 'bc', 2: 'abged', 3: 'abgcd', 4: 'fgbc', 5: 'afgcd', 6: 'afgedc', 7: 'abc', 8: 'abcdefg', 9: 'abcdfg' };
+
+  /* view: {s, screen:'clock'|'play', paused, hi, now, steady}. steady = no blinking. */
+  function segments(view) {
+    const { s, screen } = view, on = new Set(), blink = view.steady || s.beat % 2 === 0;
+    const num = (name, places, value, pad = 1) => {
+      const t = String(value).padStart(pad, '0').padStart(places, ' ');
+      [...t].forEach((ch, i) => { if (ch !== ' ') for (const k of GLYPH[ch]) on.add(name + (+i) + k); });
+    };
+    if (screen === 'clock') {
+      const h = view.now.getHours(), m = view.now.getMinutes();
+      const t = String(h % 12 || 12).padStart(2, ' ') + String(m).padStart(2, '0');
+      [...t].forEach((ch, i) => { if (ch !== ' ') for (const k of GLYPH[ch]) on.add('d' + i + k); });
+      on.add(h < 12 ? 'am' : 'pm'); on.add('clock');
+      if (view.steady || view.now.getSeconds() % 2 === 0) on.add('colon');
+    } else {
+      const shown = String(s.total % 1000).padStart(s.total > 999 ? 3 : 1, '0').padStart(3, ' ');
+      [...shown].forEach((ch, i) => { if (ch !== ' ') for (const k of GLYPH[ch]) on.add('d' + (i + 1) + k); });
+      if (s.total > 999) on.add('lap');
+      on.add('game' + s.mode);
+      for (let i = 0; i < s.misses; i++) if (!(s.phase === 'miss' && i === s.misses - 1 && !blink)) on.add('miss' + i);
+      if (view.paused) on.add('pause');
+      if (s.phase === 'over') on.add('over');
+      if (s.double) on.add('dbl');
+    }
+    num('h', 3, Math.min(999, view.hi));
+
+    for (const l of s.air) {
+      if (l.row >= 0) on.add(`l${l.type}${l.col}${l.row}`);
+      if (l.hopped && l.row >= 2) on.add(`bang${l.col}${l.row}`);
+      if (l.twin) { const o = s.air.find(k => k.twin === l.twin && k.row === l.row - 1); if (o) on.add(`str${l.col}${l.row}${o.col - l.col}`); }
+    }
+    for (const t of ['E', 'T']) {
+      for (let i = 0; i < s.bins[t]; i++) on.add(`bin${t}${i}`);
+      if (s.bins[t] === Core.CAP && blink) on.add('full' + t);
+    }
+
+    // cart, badger and bird: one figure each
+    const p = s.pos, kind = s.phase === 'over' ? 'sad' : s.phase === 'miss' ? (s.phaseT > 3 ? 'oops' : 'sad') : s.dock && s.dock.left > 1 && p % 6 === 0 ? 'tip' : s.react ? s.react.kind : '';
+    on.add((kind === 'tip' ? 'tip' : 'cart') + s.up + p);
+    on.add((kind === 'tip' ? 'mTip' : kind === 'cheer' ? (p % 6 ? 'mCheer' : 'mBase') : kind === 'oops' ? 'mOops' : kind === 'sad' ? 'mSad' : 'mBase') + p);
+    on.add((kind === 'tip' ? 'wTip' : kind === 'cheer' ? 'wCheer' : kind === 'oops' ? 'wOops' : s.up === 'T' && kind !== 'sad' ? 'wFlap' : 'wPerch') + p);
+
+    if (kind !== 'tip' && s.bins[s.up] === Core.CAP) on.add('band' + p);
+
+    if (s.lost) {
+      const u = s.lost.onCart ? 'Up' : '';
+      on.add(`out${u}${s.lost.type}${s.lost.col}`); on.add(`smoke${u}${s.phaseT % 2 ? 'A' : 'B'}${s.lost.col}`);
+    }
+    if (s.dock) {
+      const n = s.dock.type === 'E' ? 'pe' : 'pt', t = String(s.dock.pay).padStart(2, ' ');
+      on.add(n + '+'); [...t].forEach((ch, i) => { if (ch !== ' ') for (const k of GLYPH[ch]) on.add(n + i + k); });
+      if (s.dock.left > 1) on.add('pour' + s.dock.type);
+    }
+    if (s.hop) on.add(s.hop.d > 0 ? `hopR${s.hop.col}` : `hopL${s.hop.col - 1}`);
+    if (s.windy) for (let g = 1; g <= 4; g++) on.add((s.windy > 0 ? 'gustR' : 'gustL') + g);
+    const dir = s.gust ? s.gust.dir : s.windy;
+    on.add(dir > 0 ? 'vaneR' : dir < 0 ? 'vaneL' : 'vaneC');
+    if (s.gust) for (let i = 0; i < s.gust.in; i++) on.add((dir > 0 ? 'chevR' : 'chevL') + i);
+    return on;
+  }
+
+  function show(on) {
+    for (const id of lit) if (!on.has(id)) for (const el of segs[id].els) el.classList.remove('on');
+    for (const id of on) if (!lit.has(id)) for (const el of segs[id].els) el.classList.add('on');
+    lit = on;
+  }
+
+  /* ---- buttons ---- */
+  function buttons() {
+    const key = (x, y, t, anchor = 'middle', size = 14) => `<text x="${x}" y="${y}" font-size="${size}" font-weight="800" text-anchor="${anchor}" fill="#3c1230">${t}</text>`;
+    const small = (id, x, y, k, label) =>
+      `<g class="btn" data-cmd="${id}"><rect class="halo" x="${x - 4}" y="${y - 4}" width="116" height="48" rx="14" fill="#ffe9a8"/>
+        <g class="cap"><path d="M${x + 8},${y}H${x + 100}L${x + 108},${y + 9}V${y + 31}L${x + 100},${y + 40}H${x + 8}L${x},${y + 31}V${y + 9}Z" fill="#7d3862" stroke="#1f0817" stroke-width="2.500"/>
+        <path d="M${x + 9},${y + 3}H${x + 99}" stroke="#c98aae" stroke-width="2" stroke-linecap="round"/>
+        <rect x="${x + 7}" y="${y + 8}" width="25" height="24" rx="6" fill="url(#gGold)"/>${key(x + 19.500, y + 25.500, k, 'middle', 15)}
+        <text id="lab-${id}" x="${x + 38}" y="${y + 25.500}" font-size="13.500" font-weight="700" fill="#fdf0d0">${label}</text></g></g>`;
+    const h = [
+      small('gameA', 84, 124, '1', 'Game A'), small('gameB', 84, 178, '2', 'Game B'), small('restart', 84, 232, 'R', 'Restart'), small('clock', 84, 286, 'T', 'Clock'),
+      small('pause', 1088, 124, 'P', 'Pause'), small('sound', 1088, 178, 'M', 'Sound on'), small('help', 1088, 232, 'H', 'Help'),
+      // move left: angular, like the ember dock; move right: round, like the tide dock
+      `<g class="btn" data-cmd="left"><path class="halo" d="M102,424H174L212,494L174,564H102L64,494Z" fill="#ffe9a8"/><g class="cap">
+        <path d="M106,432H170L203,494L170,556H106L73,494Z" fill="url(#gEmber)" stroke="#2a0d20" stroke-width="4" stroke-linejoin="round"/><path d="M110,440H166" stroke="#ffd9a0" stroke-width="3" stroke-linecap="round"/>
+        <path d="M92,482L130,450V468H168V496H130V514Z" fill="#fdf0d0" stroke="#6b2a10" stroke-width="2.500" stroke-linejoin="round"/>${key(136, 541, '\u2190 or A', 'middle', 16)}</g></g>`,
+      `<g class="btn" data-cmd="right"><circle class="halo" cx="1142" cy="494" r="72" fill="#ffe9a8"/><g class="cap">
+        <circle cx="1142" cy="494" r="63" fill="url(#gTide)" stroke="#2a0d20" stroke-width="4"/><path d="M1106,446A60,60 0 0 1 1178,446" fill="none" stroke="#d3f2f2" stroke-width="3" stroke-linecap="round"/>
+        <path d="M1188,482L1150,450V468H1112V496H1150V514Z" fill="#fdf0d0" stroke="#174b59" stroke-width="2.500" stroke-linejoin="round"/>${key(1141, 541, '\u2192 or D', 'middle', 16)}</g></g>`,
+      `<text x="138" y="410" text-anchor="middle" font-size="14" font-weight="700" fill="#f3c9a0">Move left</text><text x="1142" y="410" text-anchor="middle" font-size="14" font-weight="700" fill="#b9e2e4">Move right</text>`,
+      // swap: a rocker, half ember and half tide, with a direct button on each side
+      `<g class="btn" data-cmd="swap"><rect class="halo" x="496" y="638" width="288" height="50" rx="16" fill="#ffe9a8"/><g class="cap">
+        <path d="M514,643H640V683H514L502,663Z" fill="url(#gEmber)"/><path d="M640,643H758A20,20 0 0 1 758,683H640Z" fill="url(#gTide)"/>
+        <path d="M514,643H758A20,20 0 0 1 758,683H514L502,663Z" fill="none" stroke="#2a0d20" stroke-width="3.500" stroke-linejoin="round"/>
+        <rect x="560" y="649" width="160" height="28" rx="8" fill="#fdf0d0"/>${key(640, 669, 'Swap bins: Space', 'middle', 15.5)}</g></g>`,
+      `<g class="btn" data-cmd="ember"><path class="halo" d="M346,638H476L488,663L476,688H346L334,663Z" fill="#ffe9a8"/><g class="cap">
+        <path d="M350,643H472L482,663L472,683H350L340,663Z" fill="url(#gEmber)" stroke="#2a0d20" stroke-width="3" stroke-linejoin="round"/>${key(411, 668.5, '\u2191 W: Ember', 'middle', 15.5)}</g></g>`,
+      `<g class="btn" data-cmd="tide"><rect class="halo" x="792" y="638" width="152" height="50" rx="25" fill="#ffe9a8"/><g class="cap">
+        <rect x="798" y="643" width="140" height="40" rx="20" fill="url(#gTide)" stroke="#2a0d20" stroke-width="3"/>${key(868, 668.5, '\u2193 S: Tide', 'middle', 15.5)}</g></g>`
+    ];
+    $('buttons').innerHTML = h.join('');
+  }
+  const button = cmd => document.querySelector(`.btn[data-cmd="${cmd}"]`);
+
+  build(); buttons();
+  return { segments, show, button, segs, hint: t => { if ($('hint').textContent !== t) $('hint').textContent = t; } };
+})();
+
+/* =====================================================================================
+   4. SOUND - oscillator beeps. The audio context is made on the first key or button press.
+   Each entry is a list of [frequency, start, length, volume] in Hz and seconds.
+   ===================================================================================== */
+const Sound = (() => {
+  let ctx = null, on = true;
+  const run = (from, step, n, dt, v = .05) => Array.from({ length: n }, (_, i) => [from * Math.pow(2, i * step / 12), i * dt, dt * .8, v]);
+  const NOTES = {
+    fall: [[410, 0, .018, .018]], move: [[250, 0, .02, .03]], swap: [[520, 0, .03, .04], [390, .035, .03, .04]],
+    catchE: [[740, 0, .05, .06], [1110, .055, .07, .06]], catchT: [[620, 0, .05, .06], [830, .055, .07, .06]],
+    full: [[1244, .16, .04, .05], [1244, .23, .04, .05]],
+    hop: [[330, 0, .05, .06], [466, .06, .05, .06], [311, .12, .06, .06]],
+    warn: [[1480, 0, .07, .04], [1318, .09, .07, .04], [1480, .18, .1, .04]],
+    miss: [[392, 0, .12, .07], [349, .14, .12, .07], [277, .28, .12, .07], [196, .42, .3, .07]],
+    clear: run(587, 3, 6, .08), double: [...run(587, 4, 4, .07), ...run(698, 4, 4, .07).map(n => [n[0], n[1] + .32, n[2], n[3]])],
+    over: [[330, .1, .2, .06], [294, .34, .2, .06], [247, .58, .2, .06], [185, .82, .5, .06]],
+    start: [[494, 0, .06, .05], [740, .08, .06, .05], [659, .16, .1, .05]], ui: [[880, 0, .03, .035]]
+  };
+  for (let n = 1; n <= 5; n++) NOTES['dock' + n] = run(440, 2.5, n + 1, .055, .055);
+
+  function wake() {
+    if (!ctx) { const A = window.AudioContext || window.webkitAudioContext; if (!A) return; try { ctx = new A(); } catch (e) { return; } }
+    if (ctx.state === 'suspended') ctx.resume().catch(() => {});
+  }
+  function whoosh() {                                    // the gust is filtered noise
+    const len = ctx.sampleRate * .45, buf = ctx.createBuffer(1, len, ctx.sampleRate), d = buf.getChannelData(0);
+    for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * Math.sin(Math.PI * i / len);
+    const src = ctx.createBufferSource(), f = ctx.createBiquadFilter(), g = ctx.createGain();
+    f.type = 'bandpass'; f.Q.value = 2.2; f.frequency.setValueAtTime(500, ctx.currentTime); f.frequency.linearRampToValueAtTime(1500, ctx.currentTime + .4);
+    g.gain.value = .22; src.buffer = buf; src.connect(f).connect(g).connect(ctx.destination); src.start();
+  }
+  function play(name) {
+    if (!ctx || !on) return;
+    if (name === 'gust') return whoosh();
+    const t0 = ctx.currentTime + .005;
+    for (const [freq, at, len, vol] of NOTES[name] || []) {
+      const o = ctx.createOscillator(), g = ctx.createGain();
+      o.type = 'square'; o.frequency.value = freq;
+      g.gain.setValueAtTime(vol, t0 + at); g.gain.setValueAtTime(vol, t0 + at + len * .7); g.gain.linearRampToValueAtTime(0, t0 + at + len);
+      o.connect(g).connect(ctx.destination); o.start(t0 + at); o.stop(t0 + at + len + .01);
+    }
+  }
+  return { wake, play, get on() { return on; }, set on(v) { on = v; }, get started() { return !!ctx; } };
+})();
+
+/* =====================================================================================
+   5. APP - screens, timing, input and storage.
+   ===================================================================================== */
+const App = (() => {
+  const steadyQuery = window.matchMedia ? matchMedia('(prefers-reduced-motion: reduce)') : { matches: false };
+  const store = {                                         // storage may be blocked; the game must not care
+    get(k, d) { try { const v = localStorage.getItem('quartzette.ember-and-tide.' + k); return v === null ? d : v; } catch (e) { return d; } },
+    set(k, v) { try { localStorage.setItem('quartzette.ember-and-tide.' + k, v); } catch (e) { /* carry on without */ } }
+  };
+  const hi = { A: +store.get('hiA', 0) || 0, B: +store.get('hiB', 0) || 0 };
+  Sound.on = store.get('sound', '1') !== '0';
+
+  let screen = 'clock', mode = 'A', paused = false, help = false;
+  let s = Core.create('A', 1), seed = null, timer = 0, held = false;   // held: a test is stepping by hand
+  let demoLuck = 0;
+
+  const freshSeed = () => (seed !== null ? seed : (Date.now() ^ (Math.random() * 0x7fffffff)) | 0);
+  const say = t => { document.getElementById('say').textContent = t; };
+
+  const HINTS = {
+    clock: 'Press 1 for Game A or 2 for Game B. Press H for help.',
+    paused: 'Paused. Press P to carry on.',
+    miss: 'A lantern went out.',
+    warn: d => `The wind is turning: lanterns will move one column ${d < 0 ? 'left' : 'right'}.`,
+    fullE: 'The ember bin is full. Empty it at the left dock.', fullT: 'The tide bin is full. Empty it at the right dock.', fullET: 'Both bins are full. Empty them at the docks.',
+    dbl: 'Double points until the next miss.', play: 'Match the bin on top to the lantern.'
+  };
+  function hintText() {
+    if (screen === 'clock') return HINTS.clock;
+    if (s.phase === 'over') return `Game over. You scored ${s.total}. Press R to play again, or T for the clock.`;
+    if (paused) return HINTS.paused;
+    if (s.phase === 'miss') return HINTS.miss;
+    if (s.gust) return HINTS.warn(s.gust.dir);
+    const full = (s.bins.E === Core.CAP ? 'E' : '') + (s.bins.T === Core.CAP ? 'T' : '');
+    return full ? HINTS['full' + full] : s.double ? HINTS.dbl : HINTS.play;
+  }
+
+  function render() {
+    Device.show(Device.segments({ s, screen, paused, hi: hi[mode], now: new Date(), steady: steadyQuery.matches }));
+    Device.hint(hintText());
+  }
+
+  /* ---- time ---- */
+  function beatMs() { return screen === 'clock' ? 560 : s.phase === 'miss' ? 240 : Core.pace(s.total).beat; }
+  function loop() {
+    clearTimeout(timer);
+    if (held || help || (screen === 'play' && (paused || s.phase === 'over'))) return;
+    timer = setTimeout(() => { tick(); loop(); }, beatMs());
+  }
+
+  function advance(input) {
+    s = Core.step(s, input);
+    if (screen !== 'play') return;
+    for (const e of s.events) Sound.play(e);
+    if (s.total > hi[mode]) { hi[mode] = s.total; store.set('hi' + mode, s.total); }
+    if (s.events.includes('miss')) say(`Miss ${s.misses} of 3. Score ${s.total}.`);
+    if (s.events.includes('over')) say(`Game over. Score ${s.total}.`);
+  }
+  function tick() {
+    if (screen === 'clock') {                             // the demo plays itself, and sometimes hesitates
+      if (s.phase === 'over') s = Core.create('B', (Date.now() & 0xffff) + 1);
+      demoLuck = (demoLuck * 16807 + 11) % 2147483647;
+      const a = demoLuck % 100 < 7 ? null : Core.plan(s);
+      if (a) advance(a);
+    }
+    advance('tick');
+    render();
+  }
+
+  /* ---- commands, shared by keyboard, mouse, touch and the test hook ---- */
+  function start(m) {
+    mode = m; screen = 'play'; paused = false; closeHelp();
+    s = Core.create(m, freshSeed());
+    Sound.play('start'); say(`Game ${m}.`);
+    render(); loop();
+  }
+  function clock() {
+    screen = 'clock'; paused = false; closeHelp();
+    s = Core.create('B', (Date.now() & 0xffff) + 1);
+    render(); loop();
+  }
+  function setPause(p) {
+    if (screen !== 'play' || s.phase === 'over' || paused === p) return;
+    paused = p; say(p ? 'Paused.' : 'Playing.'); render(); loop();
+  }
+  function closeHelp() { help = false; document.getElementById('help').classList.remove('open'); }
+
+  function command(cmd) {
+    if (help) {                                           // the card is open: close it, or go straight to a game
+      if (cmd === 'help' || cmd === 'pause') { closeHelp(); render(); loop(); }
+      else if (cmd === 'gameA' || cmd === 'gameB') start(cmd === 'gameA' ? 'A' : 'B');
+      return;
+    }
+    switch (cmd) {
+      case 'left': case 'right': case 'swap': case 'ember': case 'tide':
+        if (screen === 'play' && !paused) { advance(cmd); render(); }
+        break;
+      case 'gameA': start('A'); break;
+      case 'gameB': start('B'); break;
+      case 'restart': start(mode); break;
+      case 'clock': clock(); break;
+      case 'pause': setPause(!paused); Sound.play('ui'); break;
+      case 'sound':
+        Sound.on = !Sound.on; store.set('sound', Sound.on ? '1' : '0'); Sound.play('ui'); label(); say(Sound.on ? 'Sound on.' : 'Sound off.');
+        break;
+      case 'help':
+        setPause(true); help = true; clearTimeout(timer);
+        document.getElementById('help').classList.add('open');
+        break;
+    }
+  }
+  function label() { document.getElementById('lab-sound').textContent = Sound.on ? 'Sound on' : 'Sound off'; }
+
+  /* ---- keyboard ---- */
+  const KEYS = { arrowleft: 'left', a: 'left', arrowright: 'right', d: 'right', arrowup: 'ember', w: 'ember', arrowdown: 'tide', s: 'tide',
+                 ' ': 'swap', spacebar: 'swap', enter: 'swap', 1: 'gameA', 2: 'gameB', p: 'pause', escape: 'pause', m: 'sound', t: 'clock', r: 'restart', h: 'help', '?': 'help' };
+  // Same keys by position, for keyboard layouts that type other characters there
+  const CODES = { KeyA: 'left', KeyD: 'right', KeyW: 'ember', KeyS: 'tide', Space: 'swap', Digit1: 'gameA', Digit2: 'gameB', KeyP: 'pause', KeyM: 'sound', KeyT: 'clock', KeyR: 'restart', KeyH: 'help' };
+  const latin = k => k.length > 1 || /[ -~]/.test(k);
+  const lookup = e => KEYS[e.key.toLowerCase()] || (!latin(e.key) || /^Digit/.test(e.code) ? CODES[e.code] : undefined);
+
+  addEventListener('keydown', e => {
+    if (e.metaKey || e.ctrlKey || e.altKey) return;       // leave browser shortcuts alone
+    const cmd = lookup(e);
+    if (!cmd) return;
+    e.preventDefault();
+    if (e.repeat) return;
+    Sound.wake();
+    Device.button(cmd).classList.add('down');
+    command(cmd);
+  });
+  addEventListener('keyup', e => { const cmd = lookup(e); if (cmd) Device.button(cmd).classList.remove('down'); });
+
+  /* ---- mouse and touch on the drawn buttons ---- */
+  const letGo = () => document.querySelectorAll('.btn.down').forEach(b => b.classList.remove('down'));
+  document.getElementById('buttons').addEventListener('pointerdown', e => {
+    const b = e.target.closest('.btn');
+    if (!b) return;
+    e.preventDefault();
+    Sound.wake();
+    b.classList.add('down');
+    command(b.dataset.cmd);
+  });
+  addEventListener('pointerup', letGo); addEventListener('pointercancel', letGo);
+  document.getElementById('help').addEventListener('pointerdown', () => command('help'));
+
+  /* ---- leaving the page pauses the game ---- */
+  addEventListener('blur', () => { letGo(); setPause(true); });
+  document.addEventListener('visibilitychange', () => { if (document.hidden) setPause(true); });
+
+  setInterval(() => { if (screen === 'clock' && !document.hidden) render(); }, 500);   // the clock's colon and minutes
+
+  label(); clock();
+
+  /* ---- test hook ----
+     state()     a copy of everything a test needs
+     press(key)  same as pressing that key ('ArrowLeft', 'a', ' ', '1', ...)
+     step(n)     advance n beats at once; real time stops until run() or a page reload
+     seed(n)     seed for the next game started (null = random again)
+     start(mode) start 'A' or 'B'
+     run()       hand time back to the real clock
+     set(patch)  overwrite fields of the game state, to set up a situation
+     core        the pure rules, for fast simulations */
+  window.__game = {
+    state: () => JSON.parse(JSON.stringify({ ...s, score: s.total % 1000, screen, mode, paused, help, sound: Sound.on, audio: Sound.started, hi, beatMs: beatMs() })),
+    press(key) { const c = KEYS[String(key).toLowerCase()]; if (c) command(c); return !!c; },
+    step(n = 1) { held = true; clearTimeout(timer); for (let i = 0; i < n; i++) if (!(screen === 'play' && (paused || help))) tick(); return this.state(); },
+    seed(n) { seed = n; }, start, run() { held = false; loop(); },
+    set(patch) { s = { ...s, ...patch }; render(); }, core: Core, segments: () => Object.keys(Device.segs)
+  };
+  return {};
+})();
+</script>
+</body>
+</html>

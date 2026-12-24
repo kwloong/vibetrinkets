@@ -1,0 +1,1126 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Oil the Hours</title>
+<style>
+  :root{
+    --walnut-d:#2b1a11; --walnut:#5a3823; --walnut-l:#86583a;
+    --verd-d:#1f4f48; --verd:#3f8577; --verd-l:#8cc4b2;
+    --brass-d:#6f4d17; --brass:#c79a45; --brass-l:#f2dca0;
+    --ink:#182020;
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;height:100%;overflow:hidden}
+  body{background:radial-gradient(120% 90% at 50% 20%,#3d4a5c 0,#232c3b 48%,#121722 100%);
+       font-family:"Avenir Next","Segoe UI",Helvetica,Arial,sans-serif;color:var(--brass-l);
+       -webkit-user-select:none;user-select:none;touch-action:manipulation}
+  /* The whole toy is laid out on a fixed 1120 x 700 stage and scaled to the window. */
+  #stage{position:absolute;left:0;top:0;width:1120px;height:700px;transform-origin:0 0}
+  #shell,#lcd{position:absolute;display:block}
+  #shell{left:0;top:0;width:1120px;height:700px;overflow:visible}
+  #lcd{left:227.5px;top:40px;width:665px;height:513px}
+
+  /* Segments: hidden unless lit. */
+  .s{visibility:hidden}
+  .s.on{visibility:visible}
+  .word{font:800 13px "Avenir Next Condensed","Arial Narrow","Roboto Condensed",Arial,sans-serif;letter-spacing:.8px}
+  .print{font:700 9.5px "Avenir Next Condensed","Arial Narrow","Roboto Condensed",Arial,sans-serif;letter-spacing:.8px}
+
+  /* Device buttons */
+  .b{position:absolute;padding:0;border:0;cursor:pointer;color:#f7f0d8;background:none;font-family:inherit;outline:none}
+  .cap{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;
+       border:3px solid var(--brass);
+       background:radial-gradient(circle at 38% 26%,#7fbcab 0,#3f8577 42%,#235a50 100%);
+       box-shadow:0 0 0 1.5px #3a260c,0 5px 0 0 #143a34,0 8px 10px 1px rgba(0,0,0,.5),inset 0 1px 2px rgba(255,255,255,.45);
+       text-shadow:0 1px 2px rgba(0,0,0,.65);line-height:1.02}
+  .b.down .cap{transform:translateY(4px);
+       background:radial-gradient(circle at 50% 45%,#fff6cf 0,#ffd978 45%,#cf9a3a 100%);color:#2b1a11;text-shadow:none;
+       box-shadow:0 0 0 1.5px #3a260c,0 1px 0 0 #143a34,0 0 18px 4px rgba(255,217,120,.6)}
+  .dir .cap{border-radius:46% 46% 46% 46%}
+  .dir .ar{font-size:19px;font-weight:700}
+  .dir .kl{font-size:12.5px;font-weight:700;margin-top:1px}
+  .act .cap{border-radius:50%;border-width:5px}
+  .act .big{font-size:18px;font-weight:800;letter-spacing:1.5px}
+  .act .kl{font-size:12px;font-weight:700;letter-spacing:.6px;margin-top:3px}
+  .fn .cap{border-radius:10px;border-width:2px}
+  .fn .kl{font-size:16px;font-weight:800}
+  .fn .nm{font-size:10.5px;font-weight:700;letter-spacing:.7px;margin-top:1px}
+
+  /* Small window over the action button: says what the action key does here. */
+  #hint{position:absolute;left:936px;top:450px;width:134px;height:32px;border-radius:7px;background:#c4cab1;
+        border:2.5px solid var(--brass);box-shadow:0 0 0 1.5px #3a260c,inset 0 2px 5px rgba(0,0,0,.45);
+        display:flex;align-items:center;justify-content:space-around;padding:0 4px;
+        font:800 12px "Avenir Next Condensed","Arial Narrow","Roboto Condensed",Arial,sans-serif;color:var(--ink)}
+  #hint span{opacity:.1;padding:2px 3px;border-radius:3px;border:1.5px solid transparent}
+  #hint span.on{opacity:1;border-color:var(--ink)}
+
+  /* Help card */
+  #card{position:absolute;left:130px;top:22px;width:860px;height:652px;display:none;color:#2c2418;
+        background:linear-gradient(#f6eed6,#e9dcb8);border-radius:12px;border:3px solid var(--brass-d);
+        box-shadow:0 0 0 6px #f6eed6,0 0 0 8px var(--brass),0 24px 60px rgba(0,0,0,.7);padding:18px 28px}
+  #card.show{display:block}
+  #card h1{font:700 27px Georgia,"Times New Roman",serif;margin:0;color:#234f47}
+  #card .sub{font:italic 14.5px Georgia,serif;margin:1px 0 8px;color:#6b522b}
+  #card h2{font:700 17px Georgia,serif;margin:0 0 4px;color:#234f47;border-bottom:1.5px solid #c9ad6c;padding-bottom:2px}
+  #card .cols{display:grid;grid-template-columns:1.25fr 1fr;gap:10px 26px}
+  #card ul{margin:0;padding:0 0 0 17px;font-size:15.8px;line-height:1.34}
+  #card li{margin:0 0 4px}
+  #card table{border-collapse:collapse;font-size:15px;width:100%}
+  #card td{padding:2.6px 0;vertical-align:middle}
+  #card td:first-child{white-space:nowrap;padding-right:10px}
+  kbd{display:inline-block;min-width:21px;text-align:center;font:700 12px "Avenir Next",Arial,sans-serif;padding:2px 6px;
+      border-radius:5px;background:#fffaf0;border:1px solid #a58446;border-bottom-width:3px;color:#33271a;margin-right:2px}
+  #card .stages{display:flex;justify-content:space-between;margin:3px 0 7px;color:#26302e}
+  #card .stages figure{margin:0;text-align:center;font-size:13.5px;font-weight:600;width:92px}
+  #card .stages svg{width:80px;height:78px;display:block;margin:0 auto}
+  #card .foot{position:absolute;left:28px;right:28px;bottom:12px;font-size:13.5px;display:flex;justify-content:space-between;color:#5b4726}
+</style>
+</head>
+<body>
+<div id="stage">
+  <svg id="shell" viewBox="0 0 1120 700" aria-hidden="true"></svg>
+  <svg id="lcd" viewBox="0 0 700 540" role="img" aria-label="Oil the Hours game screen: a clock tower with four floors"></svg>
+  <div id="hint" aria-hidden="true"><span data-h="OIL">OIL</span><span data-h="FILL">FILL</span><span data-h="SNAG">SNAG</span><span data-h="RIDE">RIDE</span></div>
+  <div id="buttons"></div>
+  <div id="card" role="dialog" aria-label="How to play"></div>
+</div>
+
+<script>
+'use strict';
+/* =====================================================================
+   OIL THE HOURS - a QUARTZETTE pocket-sized night shift.
+   Parts:  1 ENGINE  (rules only: no DOM, no clock, seeded random)
+           2 BRAIN   (plans routes; plays the demo and the test games)
+           3 ART     (segment figures, printed scenery, device body)
+           4 SOUND   5 SHELL (keys, loop, storage, drawing the state)
+   ===================================================================== */
+
+/* ---------------------------- 1 ENGINE ------------------------------ */
+const Engine = (() => {
+  const TPS = 30;                       // logic ticks a second
+  const COLS = 6, FLOORS = 4;
+  const F = (f, c) => f * COLS + c;     // node number of a place on a floor
+  const MID = l => 24 + l;              // halfway up ladder l (floor l to l+1)
+  const RIDE = 27;                      // aboard the lift
+  const LADDER = [2, 1, 1];             // column of each ladder
+  const LIFT_COL = 4;
+  const PRESS = F(0, 0);
+
+  // Five gears: floor, side (0 left, 1 right), seconds from fresh to seized at the easiest level.
+  const GEARS = [
+    { f: 0, s: 1, T: 79 }, { f: 1, s: 0, T: 65 }, { f: 2, s: 1, T: 86 },
+    { f: 3, s: 0, T: 72 }, { f: 3, s: 1, T: 77 }];
+  GEARS.forEach(g => g.n = F(g.f, g.s ? 5 : 0));
+  const FULL = 8, SQUEAK = 4, SMOKE = 6;  // friction steps
+
+  // Loose cogs roll along one floor and drop into a scrap basket.
+  const PATHS = [
+    { f: 3, dir: -1, cells: [3, 2, 1] },
+    { f: 1, dir: 1, cells: [2, 3, 4, 5] },
+    { f: 0, dir: -1, cells: [3, 2, 1] }];
+  const WARN = 54;                       // ticks a cog rattles on its peg first
+
+  // Lift: seven stops (even = level with a floor), up and down for ever.
+  const LIFT_SEQ = [0, 1, 2, 3, 4, 5, 6, 5, 4, 3, 2, 1];
+  const LIFT_DWELL = i => (LIFT_SEQ[i] % 2 ? 8 : 30);
+  // Pendulum: it lingers at each end. Positions 1 and 2 sweep columns 2 and 3 of floor 2.
+  const PEND_SEQ = [0, 0, 1, 2, 3, 3, 2, 1];
+  const BOB_NODE = [-1, F(2, 2), F(2, 3), -1];
+  const PEND_BEAT = [14, 13, 12, 11];
+
+  const MINUTE = 30;                     // ticks for five minutes on the tower clock
+  const GRACE = 3;                       // a hazard must stay this long on Tilly to count
+
+  function rnd(S) {                      // mulberry32, state kept in the game state
+    let t = (S.rng = (S.rng + 0x6D2B79F5) | 0);
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  }
+  const lerp = (a, b, k) => a + (b - a) * k;
+
+  // Difficulty 0..1. Climbs inside each hundred, eases back a little at the next one.
+  function level(S) {
+    const total = S.laps * 1000 + S.score, h = Math.floor(total / 100), k = (total % 100) / 100;
+    return Math.min(1, Math.min(.79, .085 * h) + .15 * k + Math.min(.06, .02 * (S.night - 1)));
+  }
+
+  function create(mode, seed) {
+    const S = {
+      mode, rng: seed | 0, t: 0, phase: 'play', timer: 0, ev: [],
+      score: 0, laps: 0, miss: 0, dbl: false, cause: '', causeAt: -1,
+      night: 1, hour: 0, min: 0, minT: 0, nightMiss: 0,
+      p: { n: PRESS, face: 1, whip: 0, wcd: 0, wd: 1, hail: 0, want: 0, wantT: 0, pose: '', poseT: 0, g: 0, pump: 0 },
+      doses: 3,
+      gears: GEARS.map(() => ({ u: 0, j: 1, st: 0 })),
+      pend: { i: 0, t: 0 }, lift: { i: 0, t: 0 },
+      cogs: [], cogT: 9 * TPS, lastPath: -1,
+      wind: { dark: -1, to: -1, gust: 0, t: 7 * TPS },
+      stats: { oil: 0, snag: 0, seize: 0, cog: 0, bob: 0, ride: 0, hours: 0, bonus: 0 }
+    };
+    // Staggered start, so the first squeaks arrive one at a time.
+    const start = [1.2, 2.4, .4, 1.6, 0];
+    S.gears.forEach((g, i) => { g.u = start[i] + rnd(S) * .5; g.j = lerp(.92, 1.08, rnd(S)); });
+    return S;
+  }
+
+  const floorOf = n => (n < 24 ? Math.floor(n / COLS) : -1);
+  const colOf = n => (n < 24 ? n % COLS : -1);
+  const gearAt = n => GEARS.findIndex(g => g.n === n);
+  const isStation = n => n === PRESS || gearAt(n) >= 0;
+  const cogNode = c => (c.i >= 0 && c.i < PATHS[c.path].cells.length ? F(PATHS[c.path].f, PATHS[c.path].cells[c.i]) : -1);
+  const canSnag = n => n < 24 && !isStation(n) && floorOf(n) !== 2;
+  const stage = u => (u >= FULL ? 3 : u >= SMOKE ? 2 : u >= SQUEAK ? 1 : 0);
+  const rate = (S, i) => FULL / (GEARS[i].T * TPS * lerp(1, .66, level(S))) * S.gears[i].j;
+
+  function add(S, n) {
+    if (S.dbl) n *= 2;
+    const old = S.score;
+    S.score += n;
+    for (const mark of [200, 500]) if (old < mark && S.score >= mark) {
+      if (S.miss) S.miss = 0; else S.dbl = true;
+      S.stats.bonus++; S.ev.push('bonus');
+    }
+    if (S.score > 999) { S.score -= 1000; S.laps++; }
+  }
+
+  function missNow(S, cause, at) {
+    S.phase = 'miss'; S.timer = 66; S.cause = cause; S.causeAt = at;
+    S.miss++; S.nightMiss++; S.dbl = false;
+    S.stats[cause]++; S.ev.push(cause === 'seize' ? 'seize' : 'hit');
+  }
+
+  function dangerAt(S, n) {              // '' | 'bob' | 'cog'
+    if (n < 0) return '';
+    if (BOB_NODE[PEND_SEQ[S.pend.i]] === n) return 'bob';
+    for (const c of S.cogs) if (!c.got && cogNode(c) === n) return 'cog';
+    return '';
+  }
+
+  function moveTo(S, n) {
+    const p = S.p;
+    p.n = n; p.hail = 0; p.wantT = 0; p.whip = 0; p.g = 0; p.pose = ''; p.poseT = 0;
+    const d = dangerAt(S, n);
+    if (d) missNow(S, d, n);              // walking into it counts at once
+  }
+
+  function snag(S) {                      // the scarf catches cogs here or one step along
+    const p = S.p, f = floorOf(p.n), c = colOf(p.n);
+    for (const g of S.cogs) {
+      if (g.got || g.i < 0) continue;
+      const n = cogNode(g);
+      if (n < 0 || floorOf(n) !== f) continue;
+      const d = colOf(n) - c;
+      if (d === 0 || d === p.wd) {
+        g.got = 12; g.at = n; p.g = 0; p.whip = Math.max(p.whip, 8);
+        S.stats.snag++; add(S, 2); S.ev.push('snag');
+      }
+    }
+  }
+
+  // One key press: L R U D X
+  function input(S, k) {
+    if (S.phase !== 'play') return;
+    const p = S.p, n = p.n, f = floorOf(n), c = colOf(n);
+    if (k === 'L' || k === 'R') {
+      const d = k === 'L' ? -1 : 1;
+      p.face = d;
+      if (n === RIDE) {
+        const pos = LIFT_SEQ[S.lift.i];
+        if (pos % 2) { p.want = d; p.wantT = 12; }          // remembered until the next floor
+        else { moveTo(S, F(pos / 2, LIFT_COL + d)); S.ev.push('step'); }
+      } else if (f >= 0 && c + d >= 0 && c + d < COLS) { moveTo(S, n + d); S.ev.push('step'); }
+      else S.ev.push('nope');
+    } else if (k === 'U' || k === 'D') {
+      if (n === RIDE) return;
+      if (n >= 24) { const l = n - 24; moveTo(S, k === 'U' ? F(l + 1, LADDER[l]) : F(l, LADDER[l])); S.ev.push('climb'); return; }
+      if (k === 'U' && f < 3 && LADDER[f] === c) { moveTo(S, MID(f)); S.ev.push('climb'); return; }
+      if (k === 'D' && f > 0 && LADDER[f - 1] === c) { moveTo(S, MID(f - 1)); S.ev.push('climb'); return; }
+      if (c === LIFT_COL) {
+        if (LIFT_SEQ[S.lift.i] === f * 2) board(S);
+        else { p.hail = 1; S.ev.push('hail'); }              // she steps on when it comes
+        return;
+      }
+      S.ev.push('nope');
+    } else if (k === 'X') {
+      const g = gearAt(n);
+      if (n === PRESS) {
+        if (S.doses < 3) { S.doses++; p.pose = 'pump'; p.poseT = 9; p.pump ^= 1; S.ev.push('pump'); } else S.ev.push('nope');
+      } else if (g >= 0) {
+        const G = S.gears[g];
+        if (!S.doses) { p.pose = 'dry'; p.poseT = 14; S.ev.push('dry'); }
+        else if (G.u < 1) S.ev.push('nope');                 // fresh: no dose is wasted
+        else {
+          S.doses--; add(S, 1 + stage(G.u));
+          G.u = 0; G.st = 0; G.j = lerp(.86, 1.14, rnd(S));
+          p.pose = 'pour'; p.poseT = 15; S.stats.oil++; S.ev.push('oil');
+        }
+      } else if (canSnag(n)) {
+        if (p.wcd) return;
+        p.whip = 9; p.wcd = 16; p.wd = p.face;
+        for (const cg of S.cogs) {                            // throw towards a cog beside her
+          const m = cogNode(cg);
+          if (m >= 0 && !cg.got && floorOf(m) === f && Math.abs(colOf(m) - c) === 1) p.wd = colOf(m) - c;
+        }
+        p.face = p.wd; S.ev.push('whip'); snag(S);
+      } else S.ev.push('nope');
+    }
+  }
+
+  function board(S) { S.p.n = RIDE; S.p.hail = 0; S.p.wantT = 0; S.p.g = 0; S.p.whip = 0; S.stats.ride++; S.ev.push('board'); }
+
+  // Small movers, also used by the planner to look ahead.
+  function stepPend(o, night) { if (++o.t >= PEND_BEAT[Math.min(night - 1, 3)]) { o.t = 0; o.i = (o.i + 1) % 8; return true; } return false; }
+  function stepLift(o) { if (++o.t >= LIFT_DWELL(o.i)) { o.t = 0; o.i = (o.i + 1) % 12; return true; } return false; }
+  function stepCog(c) {
+    if (c.got) { c.got--; return; }
+    if (++c.t >= (c.i < 0 ? WARN : c.dw)) { c.t = 0; c.i++; return true; }
+    return false;
+  }
+  const cogDone = c => c.got === 1 || c.i > PATHS[c.path].cells.length;
+
+  function tick(S) {
+    S.t++;
+    if (S.phase === 'over') return;
+    if (S.phase === 'miss') {
+      if (--S.timer > 0) return;
+      if (S.miss >= 3) { S.phase = 'over'; S.ev.push('over'); return; }
+      // Breathing space: cogs are swept up and the hottest gears eased back.
+      if (S.cause === 'seize') S.gears[S.causeAt].u = 0;
+      S.gears.forEach(g => { g.u = Math.min(g.u, 4.4); g.st = stage(g.u); });
+      S.cogs = []; S.cogT = Math.max(S.cogT, 5 * TPS);
+      if (S.cause !== 'seize') { S.p.n = PRESS; S.p.face = 1; }
+      Object.assign(S.p, { g: 0, whip: 0, wcd: 0, hail: 0, wantT: 0, poseT: 0, pose: '' });
+      S.phase = 'play'; return;
+    }
+    if (S.phase === 'dawn') {
+      if (--S.timer > 0) return;
+      S.night = Math.min(S.night + 1, 9); S.hour = S.min = S.minT = 0; S.nightMiss = 0;
+      S.gears.forEach(g => { g.u = Math.min(g.u, 2.5); g.st = stage(g.u); });
+      S.cogs = []; S.cogT = 6 * TPS;
+      S.p.n = PRESS; S.p.face = 1; S.doses = 3; S.wind = { dark: -1, to: -1, gust: 0, t: 5 * TPS };
+      Object.assign(S.p, { g: 0, whip: 0, wcd: 0, hail: 0, wantT: 0, poseT: 0, pose: '' });
+      S.phase = 'play'; return;
+    }
+    const p = S.p, L = level(S);
+    if (p.poseT && !--p.poseT) p.pose = '';
+    if (p.wcd) p.wcd--;
+
+    if (stepPend(S.pend, S.night)) S.ev.push('beat');
+    if (stepLift(S.lift)) {
+      const pos = LIFT_SEQ[S.lift.i];
+      if (pos % 2 === 0) {
+        if (p.n === RIDE) S.ev.push('ding');
+        if (p.n === RIDE && p.wantT) { moveTo(S, F(pos / 2, LIFT_COL + p.want)); if (S.phase !== 'play') return; }
+        else if (p.hail && p.n === F(pos / 2, LIFT_COL)) board(S);
+      }
+    }
+    if (p.wantT) p.wantT--;
+
+    // Loose cogs
+    for (const c of S.cogs) { const was = c.i; if (stepCog(c) && c.i >= 0) S.ev.push(was < 0 ? 'drop' : 'roll'); }
+    if (p.whip) { snag(S); p.whip--; }
+    S.cogs = S.cogs.filter(c => !cogDone(c));
+    if (--S.cogT <= 0) {
+      const max = S.night > 1 || L > .3 ? 2 : 1;
+      const free = PATHS.map((_, i) => i).filter(i => i !== S.lastPath && !S.cogs.some(c => c.path === i));
+      if (S.cogs.length < max && free.length) {
+        const path = free[Math.floor(rnd(S) * free.length)];
+        S.cogs.push({ path, i: -1, t: 0, dw: Math.round(lerp(15, 11, L)), got: 0, at: -1 });
+        S.lastPath = path; S.ev.push('warn');
+      }
+      S.cogT = Math.round(lerp(13, 7, L) * TPS * lerp(.8, 1.2, rnd(S)));
+    }
+
+    // Has something reached Tilly?
+    const d = dangerAt(S, p.n);
+    if (d) { if (++p.g > GRACE) { missNow(S, d, p.n); return; } } else p.g = 0;
+
+    // Friction
+    for (let i = 0; i < 5; i++) {
+      const g = S.gears[i];
+      g.u += rate(S, i);
+      const st = stage(g.u);
+      if (st !== g.st) { g.st = st; if (st === 1) S.ev.push('squeak'); if (st === 2) S.ev.push('smoke'); }
+      if (g.u >= FULL) { g.u = FULL; missNow(S, 'seize', i); return; }
+    }
+
+    // Game B: the wind blows out the lamps of one floor at a time
+    if (S.mode === 'B') {
+      const w = S.wind;
+      if (w.gust && !--w.gust) { w.dark = w.to; w.t = Math.round(lerp(13, 10, L) * TPS); S.ev.push('out'); }
+      else if (!w.gust && --w.t <= 0) {
+        do w.to = Math.floor(rnd(S) * 4); while (w.to === w.dark);
+        w.gust = 40; S.ev.push('gust');
+      }
+    }
+
+    // The tower clock
+    if (++S.minT >= MINUTE) {
+      S.minT = 0;
+      if (++S.min >= 12) {
+        S.min = 0; S.hour++; S.stats.hours++;
+        const ok = S.gears.filter(g => g.st === 0).length;
+        S.lastOk = ok; S.chimeT = S.t;
+        if (ok) add(S, ok === 5 ? 8 : ok);
+        S.ev.push('chime');
+        if (S.hour >= 12) {
+          S.phase = 'dawn'; S.timer = 130; add(S, S.nightMiss ? 10 : 20); S.ev.push('dawn');
+        }
+      }
+    }
+  }
+
+  return { TPS, COLS, F, MID, RIDE, LADDER, LIFT_COL, PRESS, GEARS, PATHS, FULL, SQUEAK, SMOKE, LIFT_SEQ, PEND_SEQ, BOB_NODE,
+    create, input, tick, level, rate, stage, floorOf, colOf, gearAt, isStation, canSnag, cogNode, dangerAt, stepPend, stepLift, stepCog, cogDone };
+})();
+
+/* ----------------------------- 2 BRAIN ------------------------------
+   A route planner. It looks ahead at the pendulum, lift and cogs (all follow
+   fixed timetables), finds the quickest safe way to every station, and picks
+   the order of visits that keeps all gears coolest.                       */
+const Brain = (() => {
+  const E = Engine, N = 28, H = 330;
+
+  // Which places are unsafe, and where the lift is, for each of the next H ticks.
+  function forecast(S) {
+    const bad = new Int32Array(H + 1), lift = new Int8Array(H + 1);
+    const pd = { ...S.pend }, lf = { ...S.lift }, cs = S.cogs.filter(c => !c.got).map(c => ({ ...c }));
+    for (let t = 0; t <= H; t++) {
+      if (t) { E.stepPend(pd, S.night); E.stepLift(lf); cs.forEach(E.stepCog); }
+      let m = 0;
+      const b = E.BOB_NODE[E.PEND_SEQ[pd.i]]; if (b >= 0) m |= 1 << b;
+      for (const c of cs) { const n = E.cogNode(c); if (n >= 0) m |= 1 << n; }
+      bad[t] = m; lift[t] = E.LIFT_SEQ[lf.i];
+    }
+    return { bad, lift };
+  }
+
+  const moves = n => {                    // [key, node] pairs that do not depend on the lift
+    const out = [], f = E.floorOf(n), c = E.colOf(n);
+    if (n < 24) {
+      if (c > 0) out.push(['L', n - 1]);
+      if (c < 5) out.push(['R', n + 1]);
+      if (f < 3 && E.LADDER[f] === c) out.push(['U', E.MID(f)]);
+      if (f > 0 && E.LADDER[f - 1] === c) out.push(['D', E.MID(f - 1)]);
+    } else if (n < 27) { const l = n - 24; out.push(['U', E.F(l + 1, E.LADDER[l])], ['D', E.F(l, E.LADDER[l])]); }
+    return out;
+  };
+  const MOVES = [...Array(N)].map((_, n) => moves(n));
+
+  // Earliest safe arrival (in ticks) at every place, with the first key to press.
+  function flood(S, A, look) {
+    const { bad, lift } = look || forecast(S), K = Math.floor(H / A);
+    const first = Array(N).fill(null), at = Array(N).fill(Infinity);
+    let cur = new Map([[S.p.n, '']]);
+    at[S.p.n] = 0;
+    const safe = (n, k) => { for (let t = k * A; t <= (k + 1) * A; t++) if (bad[t] >> n & 1) return false; return true; };
+    for (let k = 0; k < K; k++) {
+      const next = new Map(), put = (n, key, prev) => {
+        if (next.has(n) || (n < 24 && !safe(n, k))) return;
+        const f = prev || key; next.set(n, f);
+        if (at[n] === Infinity) { at[n] = (k + 1) * A; first[n] = f; }
+      };
+      for (const [n, key] of cur) {
+        const pos = lift[k * A];
+        if (n === E.RIDE) {
+          if (pos % 2 === 0) { put(E.F(pos / 2, 3), 'L', key); put(E.F(pos / 2, 5), 'R', key); }
+          put(n, '-', key);
+        } else {
+          for (const [kk, m] of MOVES[n]) put(m, kk, key);
+          if (n < 24 && E.colOf(n) === E.LIFT_COL && pos === E.floorOf(n) * 2) put(E.RIDE, 'U', key);
+          put(n, '-', key);
+        }
+      }
+      cur = next;
+      if (!cur.size) break;
+    }
+    return { at, first };
+  }
+
+  // Typical travel times between stations, for planning several visits ahead.
+  const STN = [E.PRESS, ...E.GEARS.map(g => g.n)];
+  const tableFor = (() => {
+    const memo = {};
+    return A => memo[A] || (memo[A] = (() => {
+      const d = [...Array(N)].map((_, i) => [...Array(N)].map((_, j) => (i === j ? 0 : 1e6)));
+      for (let n = 0; n < 27; n++) for (const [, m] of MOVES[n]) d[n][m] = A + (E.BOB_NODE.includes(m) ? 14 : 0);
+      for (let a = 0; a < 4; a++) for (let b = 0; b < 4; b++) if (a !== b) d[E.F(a, 4)][E.F(b, 4)] = 95 + 38 * Math.abs(a - b);
+      for (let k = 0; k < 27; k++) for (let i = 0; i < 27; i++) for (let j = 0; j < 27; j++) if (d[i][k] + d[k][j] < d[i][j]) d[i][j] = d[i][k] + d[k][j];
+      return STN.map(a => STN.map(b => d[a][b]));
+    })());
+  })();
+
+  function choose(S, at, A) {
+    const D = tableFor(A), r = E.GEARS.map((_, i) => E.rate(S, i));
+    const heat = u => (u >= 7.8 ? 400 + 60 * (u - 7.8) : Math.pow(u / 8, 5) * 12);
+    let best = Infinity, pick = 0;
+    const last = [0, 0, 0, 0, 0];
+    (function go(depth, stn, t, doses, cost, first, seen) {
+      if (depth) {
+        let c = cost + t * .012;
+        for (let i = 0; i < 5; i++) if (!(seen >> i & 1)) c += heat(S.gears[i].u + r[i] * t); else c += heat(r[i] * (t - last[i])) * .5;
+        if (c < best) { best = c; pick = first; }
+      }
+      if (depth === 4 || cost > best) return;
+      for (let j = 0; j < 6; j++) {
+        if (depth && j === stn) continue;
+        const t2 = t + (depth ? D[stn][j] : at[STN[j]]);
+        if (t2 > 2000) continue;
+        const fst = depth ? first : j;
+        if (j === 0) { if (doses < 3) go(depth + 1, 0, t2 + (3 - doses) * A, 3, cost, fst, seen); continue; }
+        const i = j - 1;
+        if (!doses || seen >> i & 1) continue;
+        const u = S.gears[i].u + r[i] * t2;
+        const keep = last[i]; last[i] = t2;
+        go(depth + 1, j, t2 + A, doses - 1, cost + heat(u) + (u < 2.5 ? 3 : 0), fst, seen | 1 << i);
+        last[i] = keep;
+      }
+    })(0, -1, 0, S.doses, 0, 0, 0);
+    return STN[pick];
+  }
+
+  const plans = new WeakMap();           // the visit Tilly is on, so that she does not dither
+  // Next key for Tilly, or null to wait. A = ticks between key presses.
+  function think(S, A = 9) {
+    if (S.phase !== 'play') return null;
+    const p = S.p, f = E.floorOf(p.n), c = E.colOf(p.n);
+    if (E.canSnag(p.n)) for (const g of S.cogs) {
+      const m = E.cogNode(g);
+      if (m < 0 || g.got || E.floorOf(m) !== f) continue;
+      const d = E.colOf(m) - c;
+      if (d === 0 || (d === -E.PATHS[g.path].dir)) return p.wcd ? null : 'X';
+    }
+    const look = forecast(S), { at, first } = flood(S, A, look);
+    if (p.n === E.PRESS && S.doses < 3) return 'X';
+    const g = E.gearAt(p.n);
+    if (g >= 0 && S.doses && S.gears[g].u >= 2.5) return 'X';
+    let goal, plan = plans.get(S);
+    if (plan && plan.doses === S.doses && plan.goal !== p.n && at[plan.goal] < Infinity && --plan.left > 0) goal = plan.goal;
+    else { goal = choose(S, at, A); plans.set(S, { goal, doses: S.doses, left: 8 }); }
+    if (at[goal] === Infinity) { let b = Infinity; STN.forEach(n => { if (at[n] < b && n !== p.n) { b = at[n]; goal = n; } }); }
+    if (goal === p.n) return null;
+    const k = first[goal];
+    return k === '-' || !k ? null : k;
+  }
+  return { think, flood, forecast };
+})();
+</script>
+<script>
+'use strict';
+/* ------------------------------ 3 ART ------------------------------- */
+const Art = (() => {
+  const E = Engine;
+  const colX = c => 140 + 84 * c, floorY = f => 514 - 100 * f;
+  const segs = [];                                      // [id, markup]
+  const add = (id, m) => segs.push([id, m]);
+  const use = (h, x, y, flip) => `<use href="#${h}" transform="translate(${x},${y})${flip ? ' scale(-1,1)' : ''}"/>`;
+  const line = (d, w = 1.6) => `<path d="${d}" fill="none" stroke="currentColor" stroke-width="${w}" stroke-linecap="round" stroke-linejoin="round"/>`;
+  const P = d => `<path d="${d}"/>`, PE = d => `<path fill-rule="evenodd" d="${d}"/>`;
+  const pol = (r, a) => [(r * Math.sin(a * Math.PI / 180)).toFixed(2), (-r * Math.cos(a * Math.PI / 180)).toFixed(2)];
+
+  /* --- Tilly. Origin at the middle of her feet, y up is negative. ---- */
+  const face = eyes => `
+    ${P('M-15.5,-52.4 C-18,-63 -8,-69 1,-68 C11,-69 18.5,-62 15.5,-52.4 C9,-55.4 -9,-55.4 -15.5,-52.4Z')}
+    <circle cx="0.4" cy="-70" r="2"/>
+    ${P('M-15.4,-50.8 C-8,-53.6 8,-53.6 15.4,-50.8 L18.6,-47.6 C9,-51 -9,-51 -18.6,-47.6Z')}
+    ${P('M-12.6,-47.6 C-19.5,-43.5 -19.5,-34.5 -13.4,-31.8 C-10,-30.6 -7.8,-32.6 -8.6,-35.4 C-11.2,-38.6 -10.8,-43.6 -7.6,-48.4Z')}
+    ${P('M12.6,-47.6 C19.5,-43.5 19.5,-34.5 13.4,-31.8 C10,-30.6 7.8,-32.6 8.6,-35.4 C11.2,-38.6 10.8,-43.6 7.6,-48.4Z')}
+    ${P('M-6.6,-48.8 C-2,-50 2,-50 6.6,-48.8 C5,-45.6 2.4,-45.4 .6,-47 C-1.6,-45 -4.8,-45.6 -6.6,-48.8Z')}
+    ${eyes || '<ellipse cx="-4" cy="-41.2" rx="1.7" ry="2.5"/><ellipse cx="4" cy="-41.2" rx="1.7" ry="2.5"/>' + line('M-2.8,-36.4 Q0,-34.4 2.8,-36.4', 1.4)}`;
+  const scarfWrap = P('M-9.4,-31.4 C-4,-29.4 4,-29.4 9.4,-31.4 L11,-26.8 C4,-24 -4,-24 -11,-26.8Z');
+  const coat = PE('M-8.2,-24.6 C-3,-22.4 3,-22.4 8.2,-24.6 L13,-9.4 C5,-6.6 -5,-6.6 -13,-9.4Z M-4.4,-19.4 L-6.8,-11 C-2,-9.8 2,-9.8 6.8,-11 L4.4,-19.4Z') + line('M-3.4,-15.4 H3.4', 1.4);
+  const legsA = P('M-9.4,-7.2 L-3.4,-6 L-4.4,0 L-14,0 C-14,-2.8 -11.4,-3.6 -9.6,-3.8Z') + P('M9.4,-7.2 L3.4,-6 L4.4,0 L14,0 C14,-2.8 11.4,-3.6 9.6,-3.8Z');
+  const legsB = P('M-8.4,-7.2 L-2.2,-6 L-2,0 L-11,0 C-11,-2.6 -9,-3.4 -7.8,-3.6Z') + P('M2.6,-6 L8.4,-7.2 L10.4,-5 L15.6,-7 L16,-2.4 L6.4,-1.2 C4,-1.4 2.8,-3 2.6,-6Z');
+  const can = (x, y, r) => `<g transform="translate(${x},${y}) rotate(${r})">${PE('M-6,7 L-4.6,-1 L4.6,-1 L6,7Z M-2.6,2 L-3.2,4.6 L3.2,4.6 L2.6,2Z')}${P('M-3,-2.2 C-2.4,-5.4 2.4,-5.4 3,-2.2Z')}${line('M1.6,-4.6 L12,-11.4', 2)}${line('M-5.6,0 C-11,0 -11,5.6 -6.4,5.6', 1.5)}</g>`;
+  const scarfTail = P('M-12,-31 C-17,-35 -20,-28.4 -25,-31 L-24.4,-24.8 C-19.6,-22.6 -16.4,-28 -12.4,-25.6Z') + P('M-26.6,-31.8 C-30.4,-33.6 -32.4,-29.6 -36.4,-32.2 L-36,-26 C-32.4,-23.8 -30,-27.4 -26,-25.4Z') + line('M-38,-31.6 L-41,-32.6 M-37.9,-29 L-41.4,-29.2 M-37.7,-26.6 L-40.8,-25.6', 1.3);
+  const freeArm = P('M-9.8,-24 C-14,-22.4 -16.4,-18.4 -17.2,-14.6 L-13.2,-13.4 C-12.8,-16.2 -12,-18 -10.8,-19Z');
+  const carryArm = P('M9.8,-24 C14,-22.8 17,-19.4 18.8,-16 L15.4,-13 C13.8,-15.6 12.4,-17.4 10.8,-18.8Z') + can(24, -10.4, 0);
+  const defs = {
+    standA: face() + scarfWrap + coat + legsA,
+    standB: face() + scarfWrap + coat + legsB,
+    right: scarfTail + freeArm + carryArm,              // facing right; flipped for left
+    pour: P('M9.8,-24 C15,-25.6 19,-28.4 21.8,-31 L24,-27.4 C20,-23.6 15,-20.4 10.8,-19Z') + can(29, -32, 42),
+    drip: P('M44.6,-29 C46.8,-26 46.8,-23.6 44.6,-23.4 C42.4,-23.6 42.4,-26 44.6,-29Z') + P('M46.6,-20.4 C48.4,-18 48.4,-16 46.6,-15.8 C44.8,-16 44.8,-18 46.6,-20.4Z'),
+    dry: line('M40,-31 l3,-3 M44,-26 l4,0 M41,-21 l3,3', 1.6),
+    climb: `<g>${P('M-14.6,-52.4 C-17,-63 -8,-68.6 0,-68 C9,-68.6 17,-63 14.6,-52.4 C7,-50 -7,-50 -14.6,-52.4Z')}<circle cx="0" cy="-70" r="2"/>
+      ${P('M-14,-50.6 C-6,-48.2 6,-48.2 14,-50.6 C18.6,-44 18,-35 12.6,-32.4 C5,-30.4 -5,-30.4 -12.6,-32.4 C-18,-35 -18.6,-44 -14,-50.6Z')}
+      ${P('M-10,-30.4 C-4,-28.6 4,-28.6 10,-30.4 L10.6,-26 C4,-24.2 -4,-24.2 -10.6,-26Z')}
+      ${P('M1,-23.4 L7,-24 L8.6,-11 L2.4,-10.4Z')}${line('M3,-9 V-6.6 M5.4,-9.2 V-6.8 M7.8,-9.4 V-7', 1.2)}
+      ${P('M-9,-24.6 C-6,-23.4 -3,-23.2 -.6,-23.2 L.8,-8 L-12,-9Z')}${P('M8.6,-24.2 L9.6,-24.4 L13,-9 L10.2,-8.6Z')}
+      ${P('M-11,-23.4 C-18,-27 -22,-40 -21.6,-58 L-17.2,-58 C-17.6,-52 -17.6,-48 -17.4,-46 C-18.6,-40 -17,-33 -11.4,-28.6Z')}${P('M11,-23.4 C18,-26 22.4,-34 23,-44.4 L18.8,-45 C18.4,-38 16.6,-32 11.4,-28.6Z')}
+      ${P('M-9.6,-7.2 L-3.6,-6.4 L-3.6,1.4 L-10,1.4Z')}${P('M3,-6.6 L9.6,-7 L11,-13 L15,-11.6 L13.4,-4.4 L4,-2.8Z')}</g>`,
+    ride: face() + scarfWrap + coat + legsA +
+      P('M-9.8,-24 C-15.6,-27 -20,-38 -20.6,-56 L-16.4,-56.4 C-16.4,-42 -14.4,-33 -10.6,-28.8Z') +
+      P('M11.8,-29.6 L17,-31 L20,-20 L14.6,-19Z') + P('M14.9,-17.6 L20.3,-18.6 L21.8,-10 L16.4,-9.4Z') + line('M17,-7.6 V-4.8 M19.4,-7.8 V-5 M21.8,-8 V-5.4', 1.2),
+    sit: `<g transform="translate(0,9)"><g transform="rotate(-9 0 -34)">${face(line('M-6,-43.4 l4,4 M-2,-43.4 l-4,4 M2,-43.4 l4,4 M6,-43.4 l-4,4', 1.5) + '<ellipse cx="0" cy="-35.4" rx="2" ry="1.7"/>')}</g>
+      ${scarfWrap}${P('M-8.2,-24.6 C-3,-22.4 3,-22.4 8.2,-24.6 L11,-13 L-11,-13Z')}
+      ${P('M-10.6,-11.6 L-1,-11.6 L-3,-7.6 L-20,-8.6 L-22,-14.4 L-17.4,-15.4Z')}${P('M10.6,-11.6 L1,-11.6 L3,-7.6 L20,-8.6 L22,-14.4 L17.4,-15.4Z')}
+      ${P('M-9.8,-24 C-15,-22 -19,-18 -20.4,-13.8 L-16.6,-16 C-14.8,-18 -12.6,-19 -10.8,-19.4Z')}${P('M9.8,-24 C15,-22 19,-18 20.4,-13.8 L16.6,-16 C14.8,-18 12.6,-19 10.8,-19.4Z')}</g>`,
+    star: P('M0,-5 L1.5,-1.6 L5,-1.4 L2.3,.8 L3.2,4.4 L0,2.4 L-3.2,4.4 L-2.3,.8 L-5,-1.4 L-1.5,-1.6Z'),
+    cheer: face(line('M-6.6,-40.4 Q-4.2,-43.8 -1.8,-40.4 M1.8,-40.4 Q4.2,-43.8 6.6,-40.4', 1.7) + P('M-3.6,-37.4 H3.6 C3,-33.6 -3,-33.6 -3.6,-37.4Z')) + scarfWrap + coat + legsB +
+      P('M-9.8,-24 C-17,-28 -22,-38 -24,-49 L-20,-50.6 C-17.6,-40 -14.6,-33 -10.6,-28.8Z') + P('M9.8,-24 C17,-28 22,-38 24,-49 L20,-50.6 C17.6,-40 14.6,-33 10.6,-28.8Z') +
+      can(26, -58, 8) + P('M-12,-31 C-19,-29 -22,-20 -28,-21 L-29.4,-15 C-21,-13 -18,-22 -12.4,-25.6Z') + P('M-30,-21 C-34,-21.4 -35,-17 -39,-18.4 L-40.4,-12.4 C-35,-10.6 -34.4,-14.6 -31,-14.8Z'),
+    cogA: PE(cogPath(11, 8.2, 8, 0) + ' M0,-3.4 A3.4,3.4 0 1 0 .01,-3.4Z'),
+    cogB: PE(cogPath(11, 8.2, 8, 22.5) + ' M0,-3.4 A3.4,3.4 0 1 0 .01,-3.4Z'),
+    drop: P('M0,-9 C5,-2 6.4,1 6.4,3.6 A6.4,6 0 1 1 -6.4,3.6 C-6.4,1 -5,-2 0,-9Z')
+  };
+  function cogPath(ro, ri, n, ph) {                     // small toothed wheel outline
+    let d = ''; const w = 360 / n;
+    for (let i = 0; i < n; i++) {
+      const a = ph + i * w;
+      [[ri, a - w * .3], [ro, a - w * .19], [ro, a + w * .19], [ri, a + w * .3]].forEach(([r, b], j) => { const [x, y] = pol(r, b); d += (i || j ? 'L' : 'M') + x + ',' + y; });
+    }
+    return d + 'Z';
+  }
+
+  /* --- Tilly's places ------------------------------------------------- */
+  for (let n = 0; n < 24; n++) {
+    const x = colX(E.colOf(n)), y = floorY(E.floorOf(n));
+    add('b' + n, use(n % 2 ? 'standB' : 'standA', x, y));
+    add('r' + n, use('right', x, y)); add('l' + n, use('right', x, y, 1));
+  }
+  for (let l = 0; l < 3; l++) add('b' + E.MID(l), use('climb', colX(E.LADDER[l]), floorY(l) - 42, l === 1));
+  const liftY = p => 514 - 50 * p;
+  for (let p = 0; p < 7; p++) {
+    const x = colX(4), y = liftY(p);
+    add('e' + p, `<g transform="translate(${x},${y})">${P('M-31,-4 H31 V1 H-31Z')}${line('M-29,-5.6 V-80 M29,-5.6 V-80', 2)}${PE('M-31,-86 H31 V-81.4 H-31Z')}${line('M-29,-30 H-24 M24,-30 H29', 1.6)}</g>`);
+    add('eu' + p, `<g transform="translate(${x},${y - 88})">${P('M0,-9 L7,-1 H-7Z')}</g>`);
+    add('ed' + p, `<g transform="translate(${x},${y - 88})">${P('M0,0 L7,-8 H-7Z')}</g>`);
+    add('v' + p, use('ride', x, y - 5));
+    add('cw' + p, `<g transform="translate(518,${liftY(6 - p) - 40})">${PE('M-6,-9 H6 V9 H-6Z M-2.6,-5 V5 H2.6 V-5Z')}${line('M0,-11 V-16', 1.6)}</g>`);
+  }
+  // Places where she can be knocked over
+  const falls = [E.BOB_NODE[1], E.BOB_NODE[2]];
+  E.PATHS.forEach(p => p.cells.forEach(c => falls.push(E.F(p.f, c))));
+  falls.forEach(n => {
+    const x = colX(E.colOf(n)), y = floorY(E.floorOf(n));
+    add('t' + n, use('sit', x, y));
+    add('st' + n, use('star', x - 24, y - 60) + use('star', x + 23, y - 66) + use('star', x + 30, y - 46));
+  });
+  // Scarf thrown to the next place, ending in a loop
+  for (let n = 0; n < 24; n++) if (E.canSnag(n)) for (const d of [-1, 1]) {
+    const c = E.colOf(n); if (c + d < 0 || c + d > 5) continue;
+    if (n === 0) continue;
+    add('w' + n + (d < 0 ? 'l' : 'r'), `<g transform="translate(${colX(c)},${floorY(E.floorOf(n))}) scale(${d},1)">${P('M10,-29 C22,-37 30,-20 40,-24 L41,-18 C30,-14 22,-30 11,-23.6Z')}${P('M42,-24.6 C48,-27 52,-28 58,-25.4 L56,-20.2 C51,-22 48,-20.6 43,-18.4Z')}${line('M68.6,-20.4 A16,14 0 1 1 67.4,-4.6', 3.4)}${P('M10,-22 L16,-26 L18,-22.4 L12,-18.4Z')}</g>`);
+  }
+  add('cheer', `<g transform="translate(350,209) scale(1.12)">${defs.cheer}</g>`);
+
+  /* --- Stations -------------------------------------------------------- */
+  const GX = s => (s ? 642 : 58);
+  E.GEARS.forEach((g, i) => {
+    const s = g.s ? 1 : -1, x = GX(g.s), y = floorY(g.f) - 38, sx = colX(g.s ? 5 : 0), fy = floorY(g.f);
+    const T = [10, 12, 9, 12, 10][i], spk = [5, 4, 3, 6, 4][i];
+    const teeth = ph => { let d = ''; for (let k = 0; k < T; k++) { const a = (k + ph) * 360 / T, w = 360 / T; const q = [[26, a - w * .27], [32.5, a - w * .16], [32.5, a + w * .16], [26, a + w * .27]].map(([r, b]) => pol(r, b).join(',')); d += `M${q.join('L')}Z`; } return P(d); };
+    const spokes = ph => { let d = ''; for (let k = 0; k < spk; k++) { const a = (k + ph) * 360 / spk; const q = [[8.6, a - 13], [16, a - 9], [16, a + 9], [8.6, a + 13]].map(([r, b]) => pol(r, b).join(',')); d += `M${q.join('L')}Z`; } return P(d); };
+    const at = m => `<g transform="translate(${x},${y})">${m}</g>`;
+    const ring = (a, b) => `M0,${-a} A${a},${a} 0 1 0 .01,${-a}Z M0,${-b} A${b},${b} 0 1 0 .01,${-b}Z`;
+    add('g' + i, at(PE(ring(24.8, 17.4)) + PE(ring(7.2, 3))));
+    add('ga' + i, at(teeth(0) + spokes(0))); add('gb' + i, at(teeth(.5) + spokes(.5)));
+    let burst = ''; for (let k = 0; k < 12; k++) { const a = k * 30 + 15; const [x1, y1] = pol(35, a - 4), [x2, y2] = pol(43, a), [x3, y3] = pol(35, a + 4); burst += `M${x1},${y1}L${x2},${y2}L${x3},${y3}Z`; }
+    add('gx' + i, at(P(burst) + line('M-9.5,-9.5 L9.5,9.5 M9.5,-9.5 L-9.5,9.5', 4)));
+    // squeak: jagged sound marks; smoke: two puffs
+    add('sq' + i, `<g transform="translate(${x - s * 39},${fy - 70}) scale(${s},1)">${line('M4,-10 L-1,-6 L3,-3 L-2,1', 2)}${line('M-4,-12 L-9,-8 L-5,-4 L-10,0 L-6,4', 2)}</g>`);
+    const puff = (px, py, k) => `<g transform="translate(${px},${py}) scale(${k})">${line('M-8,5 C-13,4 -13,-3 -7,-3 C-7,-9 2,-10 4,-5 C10,-6 12,3 6,5 Z', 2)}${line('M-3,0 C-2,-3 2,-2 1,1', 1.6)}</g>`;
+    add('ka' + i, puff(x - s * 14, fy - 81, .95)); add('kb' + i, puff(x + s * 12, fy - 83, 1.1));
+    // friction meter: 8 steps up the wall, wider as it gets worse
+    for (let k = 0; k < 8; k++) { const w = 6 + k * .9; add('q' + i + k, `<rect x="${g.s ? 692 - w : 8}" y="${fy - 11 - k * 9.6}" width="${w}" height="7.6" rx="1"/>`); }
+    add('qm' + i, `<text x="${g.s ? 686 : 14}" y="${fy - 34}" text-anchor="middle" style="font:800 24px Arial,sans-serif">?</text>`);
+    add('po' + i, use('pour', sx, fy, g.s ? 0 : 1)); add('dr' + i, use('drip', sx, fy, g.s ? 0 : 1)); add('dy' + i, use('dry', sx, fy, g.s ? 0 : 1));
+    add('ho' + i, use('drop', sx, fy - 81)); add('hx' + i, line(`M${sx - 9},${fy - 89} L${sx + 9},${fy - 71}`, 2.4) + `<g opacity=".999">${line(`M${sx},${fy - 90} C${sx + 5},${fy - 83} ${sx + 6.4},${fy - 80} ${sx + 6.4},${fy - 77.4} A6.4,6 0 1 1 ${sx - 6.4},${fy - 77.4} C${sx - 6.4},${fy - 80} ${sx - 5},${fy - 83} ${sx},${fy - 90}Z`, 1.6)}</g>`);
+  });
+  // Oil press: lever up / down, spout drip
+  const arms = y => P(`M-9.8,-24 C-16,${y + 6} -20,${y + 3} -24,${y + 2} L-23,${y - 3} C-18,${y - 2} -14,${y} -10.6,-28.8Z`);
+  add('pu', `<g transform="translate(140,514)">${arms(-44)}${line('M-22,-46 L-66,-66', 4)}<circle cx="-20" cy="-45" r="4"/></g>`);
+  add('pd', `<g transform="translate(140,514)">${arms(-22)}${line('M-22,-23 L-66,-62', 4)}<circle cx="-20" cy="-21.4" r="4"/></g>`);
+  add('pl', `<g transform="translate(140,514)">${line('M-30,-72 L-66,-66', 4)}<circle cx="-28" cy="-72.4" r="4"/></g>`);
+  add('pdr', use('drop', 100, 494).replace('/>', ' />'));
+  add('hf', `<g transform="translate(140,432)">${P('M-1.6,-9 H1.6 V-1 H6.4 L0,6 L-6.4,-1 H-1.6Z')}${line('M-9,3 V8.4 H9 V3', 2)}</g>`);
+
+  /* --- Hazards --------------------------------------------------------- */
+  const PIV = [350, 170], bobX = [-80, -42, 42, 80];
+  bobX.forEach((dx, i) => {
+    const dy = Math.sqrt(122 * 122 - dx * dx), a = -Math.atan2(dx, dy) * 180 / Math.PI;
+    add('pn' + i, `<g transform="translate(${PIV[0]},${PIV[1]}) rotate(${a.toFixed(2)})">
+      <clipPath id="cpn${i}"><rect x="-6" y="${(54 / Math.cos(a * Math.PI / 180)).toFixed(1)}" width="12" height="80"/></clipPath>
+      <g clip-path="url(#cpn${i})">${P('M-3.4,0 H-1.2 V103 H-3.4Z M1.2,0 H3.4 V103 H1.2Z')}</g>
+      ${PE('M0,104.4 A17.6,17.6 0 1 0 .01,104.4Z M0,108.6 A13.4,13.4 0 1 0 .01,108.6Z')}${PE('M0,110.6 A11.4,11.4 0 1 0 .01,110.6Z M0,117 A5,5 0 1 0 .01,117Z')}</g>`);
+  });
+  const PEG = [[434, 142], [266, 342], [434, 442]];
+  E.PATHS.forEach((p, i) => {
+    const [x, y] = PEG[i], fy = floorY(p.f);
+    add('ya' + i, use('cogA', x - 3, y)); add('yb' + i, use('cogB', x + 3, y));
+    add('yw' + i, `<g transform="translate(${x},${y})">${line('M-17,-8 L-21,-11 M-18,0 H-23 M-17,8 L-21,11 M17,-8 L21,-11 M18,0 H23 M17,8 L21,11', 2)}${P('M-1.8,14 H1.8 L1.2,23 H-1.2Z M-1.6,25 H1.6 V28 H-1.6Z')}</g>`);
+    p.cells.forEach((c, k) => add('c' + E.F(p.f, c), use(k % 2 ? 'cogB' : 'cogA', colX(c), fy - 11)));
+    add('z' + i, use('cogB', [182, 624, 182][i], fy - [13, 20, 13][i]));
+  });
+
+  /* --- Lamps, wind, owl ------------------------------------------------ */
+  for (let f = 0; f < 4; f++) {
+    const y = floorY(f) - 74;
+    let rays = ''; for (let k = 0; k < 8; k++) { const [x1, y1] = pol(11, k * 45 + 22.5), [x2, y2] = pol(15, k * 45 + 22.5); rays += `M${x1},${y1}L${x2},${y2}`; }
+    add('la' + f, `<g transform="translate(182,${y})">${P('M0,-6 C4,-1 5,1 5,3 A5,4.6 0 1 1 -5,3 C-5,1 -4,-1 0,-6Z')}${line(rays, 1.7)}</g>`);
+    add('lz' + f, `<g transform="translate(182,${y})">${line('M0,5 C-5,1 5,-3 0,-7 C-4,-10 3,-12 1,-15', 1.8)}</g>`);
+    add('wi' + f, `<g transform="translate(200,${y - 3})">${line('M0,-3 H22 C30,-3 30,-12 23,-11 M4,3 H36 C43,3 43,-5 37,-5 M0,9 H18 C25,9 25,17 19,16', 2)}</g>`);
+    let dots = ''; for (let gx = 0; gx < 44; gx++) for (let gy = 0; gy < 3; gy++) { const X = 112 + gx * 11 + (gy % 2) * 5.5; dots += `<circle cx="${X}" cy="${floorY(f) - 88 + gy * 7}" r="1.25"/>`; }
+    add('nt' + f, dots);
+  }
+  add('ow', `<g transform="translate(652,392)">${PE('M-13,-26 L-10,-21 C-4,-24 4,-24 10,-21 L13,-26 C15,-18 15,-4 9,4 C4,8 -4,8 -9,4 C-15,-4 -15,-18 -13,-26Z M-5.6,-19 A5.4,5.4 0 1 0 -5.5,-19Z M5.6,-19 A5.4,5.4 0 1 0 5.7,-19Z M-5,-3 L0,-1 L5,-3 L4,3 L0,4.6 L-4,3Z')}${P('M0,-12.4 L2,-9.4 L0,-6.4 L-2,-9.4Z')}${line('M-4,9 V12 M4,9 V12', 2)}</g>`);
+  add('oe', '<g transform="translate(652,392)"><circle cx="-5.6" cy="-13.6" r="2.7"/><circle cx="5.6" cy="-13.6" r="2.7"/></g>');
+  add('oc', `<g transform="translate(652,392)">${line('M-8.4,-13.4 H-2.8 M2.8,-13.4 H8.4', 1.8)}</g>`);
+  add('of', `<g transform="translate(652,392)">${P('M-15.6,-15 C-23,-22 -29,-20 -31,-26 C-34,-14 -28,0 -15,1 C-17,-4 -17,-10 -15.6,-15Z')}${P('M15.6,-15 C23,-22 29,-20 31,-26 C34,-14 28,0 15,1 C17,-4 17,-10 15.6,-15Z')}</g>`);
+
+  /* --- Clock face, bells, dawn rays ------------------------------------ */
+  const CX = 350, CY = 64;
+  for (let i = 0; i < 12; i++) {
+    const a = i * 30;
+    add('hh' + i, `<g transform="translate(${CX},${CY}) rotate(${a})">${P('M-2.2,-6 L-4.6,-17 L0,-27 L4.6,-17 L2.2,-6Z')}</g>`);
+    add('mh' + i, `<g transform="translate(${CX},${CY}) rotate(${a})">${P('M-1.3,-6 L-1.8,-26 L0,-34.5 L1.8,-26 L1.3,-6Z')}</g>`);
+    add('hp' + i, `<g transform="translate(${CX},${CY}) rotate(${a})">${P('M-3.8,-43.6 L3.8,-43.6 L0,-37Z')}</g>`);
+  }
+  add('hub', `<circle cx="${CX}" cy="${CY}" r="4"/>`);
+  let sun = ''; for (let k = -4; k <= 4; k++) { const a = k * 20, [x1, y1] = pol(52.5, a - 4.6), [x2, y2] = pol(62, a), [x3, y3] = pol(52.5, a + 4.6); sun += `M${x1},${y1}L${x2},${y2}L${x3},${y3}Z`; }
+  add('sun', `<g transform="translate(${CX},${CY})">${P(sun)}</g>`);
+  const bell = (x, r, id) => add(id, `<g transform="translate(${x},44) rotate(${r})">${PE('M-2,-2 H2 V1 C8,2 8,9 9,15 L12,19 H-12 L-9,15 C-8,9 -8,2 -2,1Z')}<circle cx="0" cy="22.4" r="2.8"/></g>`);
+  bell(270, 16, 'ba0'); bell(270, -16, 'ba1'); bell(430, -16, 'bb0'); bell(430, 16, 'bb1');
+  add('bw', line('M249,52 C245,58 245,64 249,70 M451,52 C455,58 455,64 451,70', 2));
+
+  /* --- Header digits and words ----------------------------------------- */
+  const dig = (id, x, y, w, h, t) => {                  // mitred seven-segment digit, order a b c d e f g
+    const g = Math.min(.9, t * .17), R = x + w, B = y + h, M = y + h / 2, u = t / 2;
+    [`M${x + g},${y} H${R - g} L${R - g - t},${y + t} H${x + g + t}Z`,
+      `M${R},${y + g} V${M - g} L${R - u},${M - g} L${R - t},${M - g - u} V${y + g + t}Z`,
+      `M${R},${B - g} V${M + g} L${R - u},${M + g} L${R - t},${M + g + u} V${B - g - t}Z`,
+      `M${x + g},${B} H${R - g} L${R - g - t},${B - t} H${x + g + t}Z`,
+      `M${x},${B - g} V${M + g} L${x + u},${M + g} L${x + t},${M + g + u} V${B - g - t}Z`,
+      `M${x},${y + g} V${M - g} L${x + u},${M - g} L${x + t},${M - g - u} V${y + g + t}Z`,
+      `M${x + u + g + 1},${M} L${x + t + g},${M - u} H${R - t - g} L${R - u - g - 1},${M} L${R - t - g},${M + u} H${x + t + g}Z`].forEach((d, i) => add(id + i, P(d)));
+  };
+  [20, 47, 84, 111].forEach((x, i) => dig('d' + i, x, 62, 22, 41, 5.4));
+  add('col', '<rect x="75.5" y="73" width="5" height="5"/><rect x="75.5" y="87" width="5" height="5"/>');
+  const word = (id, x, y, t, a = 'start', st = '') => add(id, `<text class="word" x="${x}" y="${y}" text-anchor="${a}"${st ? ` style="${st}"` : ''}>${t}</text>`);
+  word('am', 142, 73, 'AM'); word('pm', 142, 88, 'PM'); word('hi', 142, 103, 'HIGH');
+  word('x2', 176, 88, '\u00d72', 'start', 'font-size:22px');
+  word('wA', 12, 534, 'GAME A'); word('wB', 66, 534, 'GAME B');
+  word('wP', 260, 534, 'PAUSED', 'middle'); word('wO', 350, 534, 'GAME OVER', 'middle'); word('wD', 440, 534, 'DAWN', 'middle');
+  word('wM', 560, 534, 'SOUND OFF', 'middle'); word('wN', 662, 534, 'NIGHT', 'end'); dig('n', 670, 520.5, 12, 16, 3.6);
+  for (let i = 0; i < 3; i++) {
+    add('ms' + i, `<g transform="translate(${506 + i * 28},84)">${PE(cogPath(11.5, 8.6, 9, 0) + ' M-1.6,-13 L1.8,-5 L-2,-1 L2.2,4 L-.6,13 L4,4.4 L.6,-.8 L4.4,-5.4 L2,-13Z')}</g>`);
+    add('dz' + i, use('drop', 612 + i * 22, 85));
+  }
+
+  /* --- Printed scenery -------------------------------------------------- */
+  const SHAPE = 'M0,66 Q0,52 14,52 H206 Q222,52 232,40 C262,8 304,0 350,0 C396,0 438,8 468,40 Q478,52 494,52 H686 Q700,52 700,66 V526 Q700,540 686,540 H14 Q0,540 0,526Z';
+  function printed() {
+    let o = '';
+    // walls: a tint for each floor and pale stone courses
+    ['#cdc9a6', '#c3cfb4', '#c9c5ac', '#bccbbf'].forEach((c, f) => o += `<rect x="0" y="${floorY(f) - 100}" width="700" height="100" fill="${c}"/>`);
+    let st = '';
+    for (let f = 0; f < 4; f++) for (let r = 0; r < 5; r++) {
+      const y = floorY(f) - 92 + r * 18.4; st += `M0,${y}H700`;
+      for (let x = (r % 2 ? 30 : 0) + f * 9; x < 700; x += 60) st += `M${x},${y}v18.4`;
+    }
+    o += `<path d="${st}" stroke="#8f9a83" stroke-width="1" opacity=".33" fill="none"/>`;
+    // night sky behind the header
+    o += `<path d="M0,0H700V112H0Z" fill="#b9c6c4"/>`;
+    for (const [x, y, r] of [[236, 60, 1.6], [300, 14, 1.4], [398, 12, 1.6], [466, 62, 1.4], [226, 92, 1.3], [472, 96, 1.6], [12, 58, 1.3], [596, 62, 1.4]])
+      o += `<path transform="translate(${x},${y}) scale(${r})" d="M0,-3 L.8,-.8 L3,0 L.8,.8 L0,3 L-.8,.8 L-3,0 L-.8,-.8Z" fill="#f4f0d2"/>`;
+    // roof beam, bell brackets, face
+    o += `<path d="M0,107 H700 V116 H0Z" fill="#7d5a3b"/><path d="M0,107 H700" stroke="#b58a5c" stroke-width="2"/>`;
+    for (let x = 10; x < 700; x += 34) o += `<path d="M${x},116 h14 l-3,5 h-8Z" fill="#7d5a3b"/>`;
+    o += '<path d="M256,40 H284 M416,40 H444" stroke="#8a6427" stroke-width="4" stroke-linecap="round"/><path d="M262,107 L262,40 M438,107 L438,40" stroke="#a77d3a" stroke-width="3"/>';
+    o += `<circle cx="${CX}" cy="${CY}" r="50" fill="#a77d3a"/><circle cx="${CX}" cy="${CY}" r="47" fill="#5f9786"/><circle cx="${CX}" cy="${CY}" r="45" fill="#e9e3c4"/><circle cx="${CX}" cy="${CY}" r="35.4" fill="none" stroke="#b99a5a" stroke-width="1"/>`;
+    // planks
+    for (let f = 0; f < 4; f++) {
+      const y = floorY(f);
+      if (f === 0) { o += `<rect x="0" y="${y}" width="700" height="26" fill="#a9ad97"/><rect x="0" y="${y}" width="700" height="5" fill="#77705c"/>`; continue; }
+      const lc = colX(E.LADDER[f - 1]);
+      for (const [a, b] of [[0, lc - 19], [lc + 19, 700]]) {
+        o += `<rect x="${a}" y="${y}" width="${b - a}" height="8" fill="#a37b52"/><rect x="${a}" y="${y}" width="${b - a}" height="2.4" fill="#c79d6d"/><rect x="${a}" y="${y + 6.6}" width="${b - a}" height="1.8" fill="#6d4d31"/>`;
+        for (let x = a + 40; x < b - 8; x += 58) o += `<path d="M${x},${y + 2} v5" stroke="#6d4d31" stroke-width="1"/>`;
+      }
+    }
+    // ladders
+    E.LADDER.forEach((c, l) => {
+      const x = colX(c), y0 = floorY(l), y1 = floorY(l + 1) - 14;
+      let r = ''; for (let y = y0 - 9; y > y1 + 4; y -= 12.5) r += `M${x - 13},${y}H${x + 13}`;
+      o += `<path d="${r}" stroke="#a98c5c" stroke-width="3"/><path d="M${x - 14},${y0}V${y1} M${x + 14},${y0}V${y1}" stroke="#8d7146" stroke-width="4" stroke-linecap="round"/><path d="M${x - 14.8},${y0}V${y1} M${x + 13.2},${y0}V${y1}" stroke="#cdb27c" stroke-width="1.2"/>`;
+    });
+    // lift shaft with pulley and ropes
+    o += '<path d="M440,121 V514 M512,121 V514" stroke="#7f9f95" stroke-width="3" opacity=".85"/><path d="M518,128 V514" stroke="#8a7a5a" stroke-width="1.4"/><path d="M476,128 V514" stroke="#8a7a5a" stroke-width="1.4" opacity=".55"/><circle cx="497" cy="124" r="6" fill="#b48a43" stroke="#6f4d17" stroke-width="1.5"/><path d="M476,125 H518" stroke="#8a7a5a" stroke-width="1.6"/>';
+    // slot the pendulum hangs through
+    o += '<rect x="292" y="222" width="116" height="7" rx="3.5" fill="#4c3a2a"/><path d="M286,221 H414" stroke="#c79d6d" stroke-width="2"/>';
+    // pegs for loose cogs, scrap baskets
+    PEG.forEach(([x, y]) => o += `<path d="M${x - 15},${y - 17} h30 v5 h-30Z" fill="#8a6846"/><circle cx="${x}" cy="${y - 7}" r="3" fill="#c79a45"/>`);
+    const basket = (x, y, w) => `<path d="M${x - w},${y - 17} H${x + w} L${x + w - 4},${y} H${x - w + 4}Z" fill="#c09357" stroke="#7c5a2f" stroke-width="1.6"/><path d="M${x - w + 2},${y - 11.5} H${x + w - 2} M${x - w + 3},${y - 6} H${x + w - 3}" stroke="#7c5a2f" stroke-width="1.1"/>`;
+    o += basket(624, 414, 16);
+    [214, 514].forEach(y => o += `<path d="M168,${y} v-3 h28 v3Z" fill="#6b6f63"/><path d="M172,${y - 1.4} h20" stroke="#cfd3c0" stroke-width="1.2" stroke-dasharray="3 2.4"/>`);
+    // lamps
+    for (let f = 0; f < 4; f++) { const y = floorY(f) - 74; o += `<path d="M182,${y - 18} V${y - 12}" stroke="#7a5c2c" stroke-width="2"/><path d="M174,${y + 10} H190 L188,${y + 14} H176Z M175,${y - 9} L182,${y - 15} L189,${y - 9}Z" fill="#a77d3a"/><circle cx="182" cy="${y + 1}" r="10" fill="#f3e3a4" opacity=".9"/>`; }
+    // gear mounts, meter rulers and plates
+    E.GEARS.forEach((g, i) => {
+      const x = GX(g.s), fy = floorY(g.f), y = fy - 38;
+      o += `<path d="M${x - 9},${y} L${x - 15},${fy} H${x + 15} L${x + 9},${y}Z" fill="#7da394"/><circle cx="${x}" cy="${y}" r="33.5" fill="#dcbf78" opacity=".75"/><circle cx="${x}" cy="${y}" r="21" fill="#efe0ac"/>`;
+      const bx = g.s ? 678 : 6; o += `<rect x="${bx}" y="${fy - 82}" width="16" height="80" rx="3" fill="#ece8cd" stroke="#8c8f78" stroke-width="1"/>`;
+      const tx = g.s ? 676 : 24, td = g.s ? -4 : 4;
+      o += `<path d="M${tx},${fy - 11 - 28.9} h${td} M${tx},${fy - 11 - 48.1} h${td}" stroke="#7a3f2a" stroke-width="2"/>`;
+      o += `<text class="print" x="${x - (g.s ? 1 : -1) * 38}" y="${fy - 5}" text-anchor="middle" fill="#6a4e22" style="font-family:Georgia,serif;font-size:12px">${['I', 'II', 'III', 'IV', 'V'][i]}</text>`;
+    });
+    // oil press
+    o += `<g transform="translate(0,514)"><rect x="14" y="-9" width="66" height="9" rx="2" fill="#4f7d70"/><rect x="20" y="-44" width="54" height="36" rx="5" fill="#6fa796"/><path d="M20,-36 H74 M20,-17 H74" stroke="#c08a4a" stroke-width="4"/><circle cx="47" cy="-26.5" r="7.4" fill="#f0e8c8" stroke="#8a6427" stroke-width="2"/><path d="M47,-26.5 L51,-30" stroke="#5a3a18" stroke-width="1.6"/>
+      <path d="M26,-44 V-84 H33 V-44Z M61,-44 V-84 H68 V-44Z" fill="#4f7d70"/><rect x="20" y="-90" width="54" height="9" rx="3" fill="#5d9080"/><path d="M43,-81 H51 V-52 H43Z" fill="#c9a25a"/><path d="M43,-76 l8,4 M43,-69 l8,4 M43,-62 l8,4" stroke="#7c5a2f" stroke-width="1.6"/><rect x="36" y="-54" width="22" height="7" rx="2" fill="#a77d3a"/>
+      <path d="M74,-36 H97 Q103,-36 103,-29 H97 Q97,-30.6 95,-30.6 H74Z" fill="#c08a4a"/></g>`;
+    // round window over books on floor 2, arched window with the moon on floor 1
+    o += `<circle cx="56" cy="262" r="25" fill="#a77d3a"/><circle cx="56" cy="262" r="21.5" fill="#53708f"/><path d="M62,249 A13,13 0 1 0 69,268 A11,11 0 0 1 62,249Z" fill="#f2ebc4"/><path d="M34.5,262 H77.5 M56,240.5 V283.5" stroke="#a77d3a" stroke-width="2.4"/>
+      <path d="M22,306 H92 V314 H22Z" fill="#7d5a3b"/>`;
+    [['#8d4b3f', 26, 9, 15], ['#4f7d70', 36, 7, 12], ['#c79a45', 44, 10, 14], ['#53708f', 55, 8, 11]].forEach(([c, x, w, h]) => o += `<rect x="${x}" y="${306 - h}" width="${w}" height="${h}" rx="1" fill="${c}"/>`);
+    o += `<path d="M70,306 a9,9 0 0 1 18,0Z" fill="#d8c08a"/><path d="M79,297 v-4" stroke="#7c5a2f" stroke-width="2"/>`;
+    o += `<path d="M614,410 V356 A38,34 0 0 1 690,356 V410Z" fill="#a77d3a" transform="translate(0,-4)"/><path d="M619,402 V353 A33,29 0 0 1 685,353 V402Z" fill="#6d8ba6"/><circle cx="652" cy="371" r="27" fill="#f2ebc4"/><circle cx="640" cy="356" r="3" fill="#ddd2a2"/><circle cx="668" cy="382" r="2.6" fill="#ddd2a2"/><rect x="610" y="403" width="84" height="5" fill="#7d5a3b"/>`;
+    o = o.replace(basket(624, 414, 16), '') + basket(624, 414, 16);
+    // a few small clocks on the lower walls for the love of it
+    const mini = (x, y, r, h, m) => `<circle cx="${x}" cy="${y}" r="${r}" fill="#e6dcb6" stroke="#a08250" stroke-width="2.4"/><path d="M${x},${y} L${x + r * .45 * Math.sin(h)},${y - r * .45 * Math.cos(h)} M${x},${y} L${x + r * .7 * Math.sin(m)},${y - r * .7 * Math.cos(m)}" stroke="#a08250" stroke-width="1.4"/>`;
+    o += mini(350, 440, 9, 1, 3.4) + mini(266, 442, 7.5, 4, 5.4) + mini(350, 341, 8, 5.2, .6) + mini(308, 142, 7.5, 2, 4.4);
+    // header labels and the status strip
+    o += '<text class="print" x="492" y="68" fill="#4a5a58">MISS</text><text class="print" x="601" y="68" fill="#4a5a58">OIL CAN</text><path d="M590,58 V104" stroke="#8a9a96" stroke-width="1"/>';
+    return o;
+  }
+
+  /* --- Device body ------------------------------------------------------ */
+  function shell() {
+    const body = 'M28,594 V505 C28,470 52,452 84,440 C140,420 186,392 196,300 V104 C196,74 214,62 240,62 H424 C446,62 456,54 468,42 C494,16 526,8 560,8 C594,8 626,16 652,42 C664,54 674,62 696,62 H880 C906,62 924,74 924,104 V300 C934,392 980,420 1036,440 C1068,452 1092,470 1092,505 V594Z';
+    let grain = '';
+    let s = 7; const r = () => (s = (s * 16807) % 2147483647) / 2147483647;
+    for (let i = 0; i < 74; i++) { const y = 10 + i * 9 + r() * 6, a = r() * 9 - 4, b = r() * 14 - 7; grain += `<path d="M0,${y.toFixed(1)} C200,${(y + a).toFixed(1)} 380,${(y - b).toFixed(1)} 560,${(y + b).toFixed(1)} S940,${(y + a).toFixed(1)} 1120,${(y - a).toFixed(1)}" stroke-width="${(.6 + r() * 2.2).toFixed(1)}" opacity="${(.12 + r() * .25).toFixed(2)}"/>`; }
+    const gearRing = (x, y, R, n, f) => { let d = ''; for (let i = 0; i < n; i++) { const w = 360 / n, a = i * w; [[R * .82, a - w * .3], [R, a - w * .18], [R, a + w * .18], [R * .82, a + w * .3]].forEach(([q, b], j) => { const [X, Y] = pol(q, b); d += (i || j ? 'L' : 'M') + X + ',' + Y; }); } return `<path transform="translate(${x},${y})" d="${d}Z" ${f}/>`; };
+    return `<defs>
+      <linearGradient id="wood" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#96653f"/><stop offset=".45" stop-color="#6b432a"/><stop offset="1" stop-color="#472b1a"/></linearGradient>
+      <linearGradient id="plinth" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#8a5b39"/><stop offset=".2" stop-color="#5f3b25"/><stop offset="1" stop-color="#351f13"/></linearGradient>
+      <linearGradient id="brass" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#f7e6b0"/><stop offset=".35" stop-color="#c79a45"/><stop offset=".6" stop-color="#8b6322"/><stop offset="1" stop-color="#e6c77e"/></linearGradient>
+      <linearGradient id="verd" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#94cbb9"/><stop offset=".5" stop-color="#4a9182"/><stop offset="1" stop-color="#225a50"/></linearGradient>
+      <radialGradient id="glow" cx=".5" cy=".5" r=".5"><stop offset="0" stop-color="#000" stop-opacity=".6"/><stop offset="1" stop-color="#000" stop-opacity="0"/></radialGradient>
+      <clipPath id="bodyClip"><path d="${body}"/></clipPath></defs>
+      <ellipse cx="560" cy="688" rx="570" ry="24" fill="url(#glow)"/>
+      ${[70, 1050, 330, 790].map(x => `<path d="M${x - 26},664 H${x + 26} C${x + 30},684 ${x + 18},692 ${x},692 C${x - 18},692 ${x - 30},684 ${x - 26},664Z" fill="url(#brass)" stroke="#3a260c" stroke-width="1.5"/>`).join('')}
+      <path d="${body}" fill="url(#wood)" stroke="#23140b" stroke-width="3"/>
+      <g clip-path="url(#bodyClip)" stroke="#2b1609" fill="none">${grain}</g>
+      <path d="${body}" fill="none" stroke="#c89a6a" stroke-width="2" opacity=".55" transform="translate(0,3)" clip-path="url(#bodyClip)"/>
+      <path d="M210,300 V108 C210,86 222,76 244,76 H428 C452,76 464,66 478,52 C500,30 530,22 560,22 C590,22 620,30 642,52 C656,66 668,76 692,76 H876 C898,76 910,86 910,108 V300" fill="none" stroke="url(#verd)" stroke-width="4"/>
+      <path d="M210,300 C200,404 150,432 92,454 C60,466 42,480 42,508 V574 H210Z M910,300 C920,404 970,432 1028,454 C1060,466 1078,480 1078,508 V574 H910Z" fill="none" stroke="url(#verd)" stroke-width="3" opacity=".9"/>
+      ${gearRing(212, 330, 12, 10, 'fill="url(#brass)" stroke="#3a260c"')}${gearRing(908, 330, 12, 10, 'fill="url(#brass)" stroke="#3a260c"')}
+      <circle cx="212" cy="330" r="4" fill="#3a260c"/><circle cx="908" cy="330" r="4" fill="#3a260c"/>
+      <g transform="translate(227.5,40) scale(.95)"><path d="${SHAPE}" fill="none" stroke="#24150b" stroke-width="22" stroke-linejoin="round"/><path d="${SHAPE}" fill="none" stroke="url(#brass)" stroke-width="16" stroke-linejoin="round"/><path d="${SHAPE}" fill="none" stroke="#3a260c" stroke-width="4"/></g>
+      <path d="M6,588 H1114 V598 C1114,604 1106,606 1106,612 V658 Q1106,668 1096,668 H24 Q14,668 14,658 V612 C14,606 6,604 6,598Z" fill="url(#plinth)" stroke="#23140b" stroke-width="2.5"/>
+      <path d="M8,590.5 H1112" stroke="#d6a878" stroke-width="2" opacity=".6"/><path d="M20,608 H1100" stroke="url(#verd)" stroke-width="3"/>
+      <circle cx="106" cy="510" r="21" fill="url(#brass)" stroke="#3a260c" stroke-width="1.5"/>${gearRing(106, 510, 15, 9, 'fill="#5f3f17"')}<circle cx="106" cy="510" r="5" fill="#f2dca0"/>
+      <g><rect x="384" y="615" width="352" height="46" rx="8" fill="url(#brass)" stroke="#3a260c" stroke-width="1.5"/><rect x="389" y="620" width="342" height="36" rx="5" fill="none" stroke="#6f4d17" stroke-width="1"/>
+        <text x="560" y="640" text-anchor="middle" fill="#2b1a11" style="font:700 22px Georgia,'Times New Roman',serif;letter-spacing:2.5px">OIL THE HOURS</text><text x="560" y="653" text-anchor="middle" fill="#4a3210" style="font:700 9.5px 'Avenir Next',Arial,sans-serif;letter-spacing:5px">QUARTZETTE</text></g>`;
+  }
+
+  function lcd() {
+    const ghost = segs.map(([, m]) => m).join('');
+    const layer = pre => segs.map(([id, m]) => `<g class="s" id="${pre}${id}">${m}</g>`).join('');
+    // clip paths carry ids: keep them once, in the ghost layer
+    const clean = t => t.replace(/<clipPath[\s\S]*?<\/clipPath>/g, '');
+    return `<defs>${Object.entries(defs).map(([k, v]) => `<g id="${k}">${v}</g>`).join('')}<clipPath id="scr"><path d="${SHAPE}"/></clipPath>
+      <linearGradient id="glass" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#fff" stop-opacity=".2"/><stop offset=".3" stop-color="#fff" stop-opacity=".03"/><stop offset="1" stop-color="#000" stop-opacity=".07"/></linearGradient></defs>
+      <g clip-path="url(#scr)"><rect width="700" height="540" fill="#c4cab1"/>${printed()}
+      <g fill="#182020" color="#182020" opacity=".055">${ghost}</g>
+      <g fill="#182020" color="#182020" opacity=".2" transform="translate(2.4,3)">${clean(layer('h-'))}</g>
+      <g fill="#182020" color="#182020">${clean(layer('s-'))}</g>
+      <path d="${SHAPE}" fill="url(#glass)"/><path d="${SHAPE}" fill="none" stroke="#000" stroke-opacity=".28" stroke-width="7"/></g>`;
+  }
+  // Little gear pictures for the help card
+  function gearCard(ids) { return `<svg viewBox="2 318 112 100" fill="#182020" color="#182020">${segs.filter(([id]) => ids.includes(id)).map(([, m]) => m).join('')}</svg>`; }
+  return { segs, defs, lcd, shell, gearCard, falls };
+})();
+</script>
+<script>
+'use strict';
+/* ----------------------------- 4 SOUND ------------------------------ */
+const Sound = (() => {
+  let ac = null, on = true;
+  const wake = () => { try { if (!ac) ac = new (window.AudioContext || window.webkitAudioContext)(); if (ac.state === 'suspended') ac.resume(); } catch (e) { ac = null; } };
+  function note(f, at, len, vol = .05, type = 'square', f2) {
+    const t = ac.currentTime + at, o = ac.createOscillator(), g = ac.createGain();
+    o.type = type; o.frequency.setValueAtTime(f, t); if (f2) o.frequency.linearRampToValueAtTime(f2, t + len);
+    g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(vol, t + .006); g.gain.exponentialRampToValueAtTime(.0006, t + len);
+    o.connect(g); g.connect(ac.destination); o.start(t); o.stop(t + len + .02);
+  }
+  const bell = (f, at) => { note(f, at, 1.1, .06, 'triangle'); note(f * 2.41, at, .5, .02, 'sine'); note(f * .5, at, 1.3, .03, 'sine'); };
+  const FX = {
+    step: () => note(620, 0, .035, .03), climb: () => note(760, 0, .04, .03), nope: () => note(150, 0, .07, .03),
+    beat: S => note(S.pend.i % 4 === 0 ? 980 : 1240, 0, .014, .016), hail: () => note(900, 0, .05, .025), board: () => { note(520, 0, .05); note(780, .06, .06); },
+    ding: () => note(1560, 0, .09, .025, 'triangle'), oil: () => { note(330, 0, .08, .06, 'triangle', 520); note(300, .09, .08, .06, 'triangle', 480); note(1180, .19, .1, .035); },
+    dry: () => { note(240, 0, .06, .04); note(200, .09, .09, .04); }, pump: () => { note(190, 0, .09, .06, 'triangle', 300); note(700, .08, .04, .03); },
+    whip: () => note(500, 0, .09, .03, 'triangle', 1300), snag: () => { note(1050, 0, .05); note(1400, .06, .05); note(1870, .12, .09); },
+    warn: () => { for (let i = 0; i < 4; i++) note(i % 2 ? 1480 : 1750, i * .07, .04, .03); }, drop: () => note(420, 0, .06, .05), roll: () => note(300, 0, .04, .035),
+    squeak: () => { note(2050, 0, .07, .022, 'square', 2500); note(2050, .1, .08, .022, 'square', 2600); }, smoke: () => { for (let i = 0; i < 3; i++) note(880, i * .11, .06, .045); },
+    seize: () => { note(260, 0, .22, .07, 'sawtooth', 90); note(120, .24, .35, .07, 'sawtooth', 60); }, hit: () => { note(700, 0, .12, .06, 'square', 200); note(170, .14, .3, .06, 'square', 80); },
+    gust: () => { note(420, 0, .5, .03, 'triangle', 760); note(620, .35, .5, .025, 'triangle', 330); }, out: () => note(340, 0, .12, .04, 'triangle', 130),
+    chime: S => { const b = 294 * Math.pow(2, [0, 3, 1, 5, 2, 7, 4, 8, 6, 10, 9, 12][(S.hour + 11) % 12] / 12); bell(b, 0); bell(b * 1.335, .22); if (S.lastOk === 5) bell(b * 2.12, .44); },
+    bonus: () => [660, 990, 740, 1110, 1480].forEach((f, i) => note(f, i * .08, .08, .05)),
+    dawn: () => [392, 440, 587, 523, 698, 880, 784, 1175].forEach((f, i) => { note(f, .3 + i * .16, .2, .05, 'triangle'); if (i % 2 === 0) note(f / 2, .3 + i * .16, .3, .04, 'triangle'); }),
+    over: () => [440, 415, 330, 247].forEach((f, i) => note(f, i * .2, .22, .05, 'triangle')), key: () => note(1000, 0, .03, .03)
+  };
+  return { wake, play(n, S) { if (on && ac && FX[n]) try { FX[n](S); } catch (e) { /* sound is never essential */ } }, toggle() { on = !on; return on; }, get on() { return on; }, get live() { return !!ac; } };
+})();
+
+/* ----------------------------- 5 SHELL ------------------------------ */
+(() => {
+  const E = Engine, $ = id => document.getElementById(id);
+  $('shell').innerHTML = Art.shell();
+  $('lcd').innerHTML = Art.lcd();
+  const els = {}; Art.segs.forEach(([id]) => els[id] = [$('s-' + id), $('h-' + id)]);
+  const calm = window.matchMedia ? matchMedia('(prefers-reduced-motion: reduce)') : { matches: false };
+
+  /* --- Saved high scores: play goes on if storage is blocked --- */
+  const KEY = 'quartzette.oil-the-hours.high', high = { A: 0, B: 0 };
+  try { const j = JSON.parse(localStorage.getItem(KEY)); if (j) for (const m of ['A', 'B']) high[m] = Math.min(999, Math.max(0, j[m] | 0)); } catch (e) { /* no storage */ }
+  const saveHigh = () => { try { localStorage.setItem(KEY, JSON.stringify(high)); } catch (e) { /* no storage */ } };
+
+  /* --- App state ------------------------------------------------ */
+  let view = 'clock';                    // clock (demo) | game
+  let S, demoWait = 0, paused = false, helpOpen = false, helpPaused = false, lastMode = 'A';
+  let nextSeed = null, acc = 0, lastT = 0, frame = 0;
+  const seedNow = () => { if (nextSeed !== null) { const s = nextSeed; nextSeed = null; return s; } return (Date.now() ^ (Math.random() * 1e9)) | 0; };
+
+  function startGame(mode) { lastMode = mode; view = 'game'; S = E.create(mode, seedNow()); paused = false; closeHelp(); acc = 0; draw(); }
+  function clockMode() { view = 'clock'; S = E.create('A', seedNow()); paused = false; closeHelp(); draw(); }
+  function setPause(v) { if (view === 'game' && S.phase !== 'over') { paused = v; draw(); } }
+
+  function noteHigh() {
+    const v = S.laps ? 999 : S.score;
+    if (v > high[S.mode]) { high[S.mode] = v; saveHigh(); }
+  }
+
+  function runTick() {
+    if (view === 'clock' && --demoWait <= 0) { const k = Brain.think(S, 9); if (k) E.input(S, k); demoWait = 9; }
+    E.tick(S);
+    if (view === 'clock') { S.ev.length = 0; if (S.phase === 'over') S = E.create('A', seedNow()); }
+    else flush();
+  }
+  function flush() {
+    if (!S.ev.length) return;
+    for (const e of S.ev) Sound.play(e, S);
+    S.ev.length = 0; noteHigh();
+  }
+
+  function loop(now) {
+    const dt = Math.min(250, now - (lastT || now)); lastT = now;
+    if (!paused && !helpOpen) {
+      acc += dt; let n = 0;
+      while (acc >= 1000 / E.TPS && n++ < 8) { acc -= 1000 / E.TPS; frame++; runTick(); }
+      if (n) draw();
+    } else acc = 0;
+    requestAnimationFrame(loop);
+  }
+
+  /* --- Drawing: work out which segments are on, then switch the changed ones --- */
+  const SEG7 = ['012345', '12', '01346', '01236', '1256', '02356', '023456', '012', '0123456', '012356'];
+  let lit = new Set(), hintOn = '';
+  function draw() {
+    const on = new Set(), L = id => on.add(id), p = S.p, t = S.t, play = view === 'game';
+    const blink = (n, off = 0) => calm.matches || Math.floor((t + off) / n) % 2 === 0;
+    const digit = (id, v) => { if (v >= 0) for (const c of SEG7[v]) L(id + c); };
+    const inMiss = S.phase === 'miss', over = S.phase === 'over', dawn = S.phase === 'dawn';
+
+    // Tilly
+    const knocked = (inMiss || over) && S.cause !== 'seize' && Art.falls.includes(S.causeAt);
+    if (dawn) { if (blink(9)) L('cheer'); }
+    else if (knocked) { L('t' + S.causeAt); if (blink(5)) L('st' + S.causeAt); }
+    else if (p.n === E.RIDE) L('v' + E.LIFT_SEQ[S.lift.i]);
+    else if (!(inMiss && !blink(6))) {
+      L('b' + p.n);
+      if (p.n < 24) {
+        const g = E.gearAt(p.n), side = g >= 0 ? E.GEARS[g].s : 0;
+        if (p.pose === 'pour') { L('po' + g); if (p.poseT < 12) L('dr' + g); }
+        else if (p.pose === 'dry') { L('po' + g); L('dy' + g); }
+        else if (p.pose === 'pump') L(p.poseT > 4 ? 'pd' : 'pu');
+        else if (g >= 0) L((side ? 'r' : 'l') + p.n);
+        else if (p.whip) L('w' + p.n + (p.wd < 0 ? 'l' : 'r'));
+        else L((p.face < 0 ? 'l' : 'r') + p.n);
+      }
+    }
+    if (p.pose === 'pump') { if (p.poseT < 6) L('pdr'); } else L('pl');
+
+    // What the action key does here
+    let hint = '';
+    if (S.phase === 'play') {
+      const g = E.gearAt(p.n);
+      if (p.n === E.PRESS) { if (S.doses < 3) { hint = 'FILL'; if (blink(8)) L('hf'); } }
+      else if (g >= 0) { if (!S.doses) L('hx' + g); else if (S.gears[g].u >= 1) { hint = 'OIL'; if (p.pose !== 'pour') L('ho' + g); } }
+      else if (p.n === E.RIDE || (E.colOf(p.n) === E.LIFT_COL)) hint = 'RIDE';
+      else if (E.canSnag(p.n)) hint = 'SNAG';
+      if (E.canSnag(p.n) && S.cogs.some(c => c.i >= 0 && E.PATHS[c.path].f === E.floorOf(p.n))) hint = 'SNAG';
+    }
+    if (hint !== hintOn) { hintOn = hint; document.querySelectorAll('#hint span').forEach(e => e.classList.toggle('on', e.dataset.h === hint)); }
+
+    // Gears: they turn in steps, slower as friction grows
+    S.gears.forEach((g, i) => {
+      const st = E.stage(g.u), dark = S.mode === 'B' && S.wind.dark === E.GEARS[i].f;
+      L('g' + i);
+      if (st === 3) { L('gx' + i); L('ka' + i); L('kb' + i); }
+      else {
+        const T = [7, 12, 20][st];
+        L((Math.floor((t + i * 5) / T) % 2 ? 'ga' : 'gb') + i);
+        if (st >= 1 && (st === 2 || blink(12, i * 7))) L('sq' + i);
+        if (st === 2) { if (blink(9, i * 5)) L('ka' + i); if (blink(9, i * 5 + 9) || g.u > 7.2) L('kb' + i); }
+      }
+      if (dark && st < 3) L('qm' + i);
+      else for (let k = 0; k < Math.floor(g.u); k++) if (!(st === 2 && k === Math.floor(g.u) - 1 && !blink(6))) L('q' + i + k);
+    });
+
+    // Lift, pendulum, cogs
+    const lp = E.LIFT_SEQ[S.lift.i]; L('e' + lp); L('cw' + lp); L((S.lift.i < 6 ? 'eu' : 'ed') + lp);
+    L('pn' + (knocked && S.cause === 'bob' ? (E.colOf(S.causeAt) === 2 ? 0 : 3) : E.PEND_SEQ[S.pend.i]));
+    E.PATHS.forEach((_, i) => { if (!S.cogs.some(c => c.path === i)) L('ya' + i); });
+    for (const c of S.cogs) {
+      if (c.got) { if (blink(3)) L('c' + c.at); }
+      else if (c.i < 0) { L((Math.floor(c.t / 5) % 2 ? 'ya' : 'yb') + c.path); if (blink(5)) L('yw' + c.path); }
+      else if (E.cogNode(c) >= 0) { if (!(knocked && E.cogNode(c) === S.causeAt)) L('c' + E.cogNode(c)); }
+      else L('z' + c.path);
+    }
+
+    // Lamps and wind
+    for (let f = 0; f < 4; f++) {
+      const dark = S.mode === 'B' && S.wind.dark === f, gust = S.mode === 'B' && S.wind.gust && S.wind.to === f;
+      if (dark) { L('lz' + f); L('nt' + f); } else if (!gust || blink(4)) L('la' + f);
+      if (gust && blink(7)) L('wi' + f);
+    }
+    // Owl: blinks now and then, flaps when the hour strikes
+    const chiming = S.chimeT !== undefined && S.t - S.chimeT < 36 && !over;
+    L('ow'); L((t % 110) < 6 && !chiming ? 'oc' : 'oe'); if ((chiming || dawn) && blink(6)) L('of');
+    if (chiming || dawn) { const k = blink(6) ? 0 : 1; L('ba' + k); L('bb' + k); L('bw'); } else { L('ba0'); L('bb0'); }
+
+    // Clock face: the night's progress, or the real time in clock mode
+    L('hub');
+    const now = new Date();
+    if (play) {
+      L('hh' + (6 + S.hour) % 12); L('mh' + S.min);
+      for (let i = 0; i < S.hour; i++) L('hp' + (6 + i) % 12);
+    } else { L('hh' + now.getHours() % 12); L('mh' + Math.floor(now.getMinutes() / 5)); for (let i = 0; i < 12; i++) L('hp' + i); }
+    if (dawn) { L('sun'); L('wD'); }
+
+    // Header and status strip
+    if (play) {
+      const showHigh = over && Math.floor(t / 50) % 2 === 1, v = showHigh ? high[S.mode] : S.score, s = String(v).padStart(3, ' ');
+      if (showHigh) L('hi');
+      for (let i = 0; i < 3; i++) if (s[i] !== ' ') digit('d' + (i + 1), +s[i]);
+      L(S.mode === 'A' ? 'wA' : 'wB'); L('wN'); digit('n', S.night);
+      if (S.dbl && blink(10)) L('x2');
+      for (let i = 0; i < S.miss; i++) if (!(inMiss && i === S.miss - 1 && !blink(5))) L('ms' + i);
+      if (over && blink(12)) L('wO');
+      if (paused || helpOpen) L('wP');
+    } else {
+      const h = now.getHours(), h12 = h % 12 || 12, m = now.getMinutes();
+      if (h12 > 9) digit('d0', 1); digit('d1', h12 % 10); digit('d2', Math.floor(m / 10)); digit('d3', m % 10);
+      if (now.getMilliseconds() < 500 || calm.matches) L('col'); L(h < 12 ? 'am' : 'pm');
+    }
+    for (let i = 0; i < S.doses; i++) L('dz' + i);
+    if (!Sound.on) L('wM');
+
+    for (const id of lit) if (!on.has(id)) { els[id][0].classList.remove('on'); els[id][1].classList.remove('on'); }
+    for (const id of on) if (!lit.has(id)) { if (!els[id]) throw new Error('no segment ' + id); els[id][0].classList.add('on'); els[id][1].classList.add('on'); }
+    lit = on;
+  }
+
+  /* --- Help card ------------------------------------------------- */
+  function fillCard() {
+    const g = (...a) => Art.gearCard(a);
+    $('card').innerHTML = `<h1>Oil the Hours</h1><p class="sub">Tilly minds the tower clock from six in the evening until dawn. Keep all five gears turning.</p>
+    <div class="cols"><div><h2>Friction, and points for oiling</h2><div class="stages">
+      <figure>${g('g1', 'ga1', 'q10', 'q11')}Smooth: 1</figure><figure>${g('g1', 'ga1', 'sq1', 'q10', 'q11', 'q12', 'q13', 'q14')}Squeaking: 2</figure>
+      <figure>${g('g1', 'ga1', 'sq1', 'ka1', 'kb1', 'q10', 'q11', 'q12', 'q13', 'q14', 'q15', 'q16')}Smoking: 3</figure><figure>${g('g1', 'gx1', 'ka1', 'kb1', 'q10', 'q11', 'q12', 'q13', 'q14', 'q15', 'q16', 'q17')}Seized: a miss</figure></div>
+      <ul><li>The can holds <b>3 doses</b>. Fill it at the oil press on the ground floor, one stroke for each dose.</li>
+      <li>Every <b>hour</b> pays 1 point for each smooth gear, or 8 if all five are smooth. <b>Dawn</b> pays 10, or 20 after a night with no miss.</li>
+      <li>The <b>pendulum</b> sweeps the middle of its floor. Cross while it hangs at one end, or go round by the lift.</li>
+      <li>A <b>loose cog</b> rattles on its peg, then rolls along its floor. Throw your scarf when it is beside you to snag it (2 points), or leave the floor.</li>
+      <li><b>Three misses</b> end the game. At 200 and 500 points your misses are cleared; with none to clear, points count double until the next miss.</li></ul></div>
+    <div><h2>Keys</h2><table>
+      <tr><td><kbd>&#9664;</kbd><kbd>&#9654;</kbd> or <kbd>A</kbd><kbd>D</kbd></td><td>Walk, step off the lift</td></tr>
+      <tr><td><kbd>&#9650;</kbd><kbd>&#9660;</kbd> or <kbd>W</kbd><kbd>S</kbd></td><td>Climb, or board the lift (press early and she waits for it)</td></tr>
+      <tr><td><kbd>Space</kbd> or <kbd>Enter</kbd></td><td>Oil, fill or snag: the window over the button says which</td></tr>
+      <tr><td><kbd>1</kbd> <kbd>2</kbd></td><td>Start Game A or Game B</td></tr>
+      <tr><td><kbd>P</kbd> or <kbd>Esc</kbd></td><td>Pause</td></tr><tr><td><kbd>R</kbd></td><td>Restart this game</td></tr>
+      <tr><td><kbd>T</kbd></td><td>Clock mode</td></tr><tr><td><kbd>M</kbd></td><td>Sound on or off</td></tr><tr><td><kbd>H</kbd> or <kbd>?</kbd></td><td>This card</td></tr></table>
+      <h2 style="margin-top:9px">Two games</h2><ul><li><b>Game A:</b> the lamps stay lit.</li><li><b>Game B:</b> the night wind blows out one floor's lamp at a time. The meters there cannot be read, so go by the squeak and smoke marks.</li></ul></div></div>
+    <div class="foot"><span>High scores: Game A <b>${high.A}</b>, Game B <b>${high.B}</b></span><span>Press <kbd>H</kbd> or <kbd>Esc</kbd> to close</span></div>`;
+  }
+  function openHelp() { helpPaused = paused; helpOpen = true; fillCard(); $('card').classList.add('show'); draw(); }
+  function closeHelp() { if (!helpOpen) return; helpOpen = false; $('card').classList.remove('show'); }
+
+  /* --- Keys ------------------------------------------------------- */
+  const KEYS = { ArrowLeft: 'L', ArrowRight: 'R', ArrowUp: 'U', ArrowDown: 'D', KeyA: 'L', KeyD: 'R', KeyW: 'U', KeyS: 'D', Space: 'X', Enter: 'X', NumpadEnter: 'X',
+    Digit1: '1', Numpad1: '1', Digit2: '2', Numpad2: '2', KeyP: 'P', Escape: 'P', KeyM: 'M', KeyT: 'T', KeyR: 'RS', KeyH: 'H', Slash: 'H' };
+  const btn = {};
+  const light = (k, on) => { if (btn[k]) btn[k].classList.toggle('down', on); };
+
+  function act(k, esc) {
+    if (helpOpen) {
+      if (k === 'H' || k === 'P') { closeHelp(); draw(); return; }
+      if (!['1', '2', 'T', 'RS', 'M'].includes(k)) return;
+    }
+    switch (k) {
+      case '1': startGame('A'); Sound.play('key'); break;
+      case '2': startGame('B'); Sound.play('key'); break;
+      case 'RS': startGame(view === 'game' ? S.mode : lastMode); Sound.play('key'); break;
+      case 'T': clockMode(); Sound.play('key'); break;
+      case 'M': Sound.toggle(); Sound.play('key'); draw(); break;
+      case 'P': setPause(!paused); Sound.play('key'); break;
+      case 'H': openHelp(); break;
+      default: if (view === 'game' && !paused) { E.input(S, k); flush(); draw(); }
+    }
+  }
+  addEventListener('keydown', e => {
+    if (e.metaKey || e.ctrlKey || e.altKey) return;
+    const k = e.key === '?' ? 'H' : e.code === 'Slash' ? null : KEYS[e.code]; if (!k) return;
+    e.preventDefault();
+    if (e.repeat) return;
+    Sound.wake(); light(k, true); act(k);
+  });
+  addEventListener('keyup', e => { const k = e.key === '?' || e.code === 'Slash' ? 'H' : KEYS[e.code]; if (k) light(k, false); });
+  const rest = () => { Object.keys(btn).forEach(k => light(k, false)); if (view === 'game' && !paused && !helpOpen) setPause(true); };
+  addEventListener('blur', rest);
+  document.addEventListener('visibilitychange', () => { if (document.hidden) rest(); });
+
+  /* --- Buttons on the device -------------------------------------- */
+  const mk = (k, cls, x, y, w, h, html, label) => {
+    const b = document.createElement('button');
+    b.className = 'b ' + cls; b.tabIndex = -1; b.setAttribute('aria-label', label);
+    b.style.cssText = `left:${x - w / 2}px;top:${y - h / 2}px;width:${w}px;height:${h}px`;
+    b.innerHTML = `<span class="cap">${html}</span>`;
+    b.addEventListener('pointerdown', e => { e.preventDefault(); Sound.wake(); light(k, true); act(k); });
+    ['pointerup', 'pointerleave', 'pointercancel'].forEach(t => b.addEventListener(t, () => light(k, false)));
+    b.addEventListener('contextmenu', e => e.preventDefault());
+    $('buttons').appendChild(b); btn[k] = b;
+  };
+  const dir = (k, x, y, a, l, n) => mk(k, 'dir', x, y, 46, 46, `<span class="ar">${a}</span><span class="kl">${l}</span>`, n);
+  dir('U', 106, 464, '&#9650;', 'W', 'Up'); dir('D', 106, 553, '&#9660;', 'S', 'Down'); dir('L', 60, 510, '&#9664;', 'A', 'Left'); dir('R', 152, 510, '&#9654;', 'D', 'Right');
+  mk('X', 'act', 1016, 533, 84, 84, '<span class="big">OIL</span><span class="kl">SPACE</span>', 'Action: oil, fill or snag');
+  const fn = (k, x, w, a, n) => mk(k, 'fn', x, 636, w, 40, `<span class="kl">${a}</span><span class="nm">${n}</span>`, n);
+  fn('1', 84, 92, '1', 'GAME A'); fn('2', 188, 92, '2', 'GAME B'); fn('RS', 292, 92, 'R', 'RESTART');
+  fn('P', 794, 70, 'P', 'PAUSE'); fn('T', 872, 70, 'T', 'CLOCK'); fn('M', 950, 70, 'M', 'SOUND'); fn('H', 1028, 70, 'H', 'HELP');
+
+  function fit() {
+    const s = Math.min(innerWidth / 1120, innerHeight / 700), st = $('stage');
+    st.style.transform = `translate(${((innerWidth - 1120 * s) / 2).toFixed(2)}px,${((innerHeight - 700 * s) / 2).toFixed(2)}px) scale(${s})`;
+  }
+  addEventListener('resize', fit); fit();
+
+  /* --- Test hook ---------------------------------------------------- */
+  window.__game = {
+    state: () => ({ ...JSON.parse(JSON.stringify(S)), view, paused, help: helpOpen, sound: Sound.on, high: { ...high }, level: E.level(S), lit: [...lit] }),
+    press: k => { const m = { left: 'L', right: 'R', up: 'U', down: 'D', action: 'X', space: 'X' }; act(m[String(k).toLowerCase()] || String(k)); },
+    step: (n = 1) => { for (let i = 0; i < n; i++) runTick(); draw(); },
+    seed: n => { nextSeed = n | 0; }, start: (m = 'A') => startGame(m),
+    // for tests: change the state directly
+    patch: f => { f(S); draw(); }, Engine: E, Brain
+  };
+  clockMode();
+  requestAnimationFrame(loop);
+})();
+</script>
+</body>
+</html>
