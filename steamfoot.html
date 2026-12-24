@@ -1,0 +1,942 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Steamfoot</title>
+<!-- STEAMFOOT, a QUARTZETTE handheld. An original game: one file, no libraries, no network.
+     1. Logic (pure rules)   2. Art (segments and scenery)   3. Screen, sound, keys -->
+<style>
+  :root { --ink:#232a22; --moss:#63764a; --terra:#bb5b3a; --cream:#f3e6c8; --brass:#c9a257; }
+  * { box-sizing:border-box; }
+  html,body { margin:0; height:100%; overflow:hidden; background:#d9c7a1; }
+  body { font-family:"Avenir Next","Gill Sans","Trebuchet MS",Verdana,sans-serif; color:#2f2a20; }
+  #device { position:fixed; inset:0; width:100%; height:100%; display:block; user-select:none; -webkit-user-select:none; touch-action:none; }
+  text { font-family:"Avenir Next","Gill Sans","Trebuchet MS",Verdana,sans-serif; }
+  /* LCD segments */
+  .seg { color:var(--ink); fill:var(--ink); }
+  .seg .ink { opacity:.045; } .seg .sh { display:none; }
+  .seg.on .ink { opacity:1; } .seg.on .sh { display:inline; opacity:.17; transform:translate(4px,5px); }
+  .word.on .sh { transform:translate(2px,3px); }
+  .seg text { font-weight:800; letter-spacing:1px; }
+  .fogseg.on .ink { opacity:.62; } .fogseg.on .sh { opacity:.1; }
+  .lab { font-size:17px; font-weight:700; letter-spacing:1.5px; fill:#4f5840; }
+  /* device keys */
+  .key { cursor:pointer; outline:none; }
+  .key .cap { transition:transform .05s; }
+  .key .lamp { opacity:0; }
+  .key.down .cap { transform:translateY(5px); } .key.down .lamp, .key.held .lamp { opacity:1; }
+  .key .name { font-size:19px; font-weight:700; letter-spacing:1.5px; fill:var(--cream); }
+  .key .glyph { font-size:27px; font-weight:800; fill:#fff6e2; }
+  .key .slash { display:none; } .key.off .slash { display:inline; } .key.off .wave { display:none; }
+  /* help card */
+  #card { position:fixed; left:50%; top:50%; width:1080px; height:712px; transform:translate(-50%,-50%) scale(var(--s,1)); padding:34px 46px; border-radius:14px; cursor:pointer;
+    background:#faf2dd; border:3px solid #8a6340; box-shadow:0 18px 60px rgba(40,26,10,.55); font-size:20px; line-height:1.36; }
+  #card[hidden] { display:none; }
+  #card h1 { margin:0 0 4px; font-size:36px; letter-spacing:5px; color:#8d3f25; } #card h1 small { font-size:17px; letter-spacing:3px; color:#5d6b43; margin-left:14px; }
+  #card h2 { margin:14px 0 4px; font-size:19px; letter-spacing:2px; color:#5d6b43; text-transform:uppercase; }
+  #card .cols { display:grid; grid-template-columns:1.22fr 1fr; gap:42px; } #card p { margin:0 0 7px; }
+  #card table { border-collapse:collapse; width:100%; } #card td { padding:3px 0; vertical-align:top; } #card td:first-child { white-space:nowrap; padding-right:16px; }
+  kbd { display:inline-block; min-width:28px; padding:0 7px; text-align:center; font:700 17px/26px "Avenir Next","Trebuchet MS",sans-serif; background:#fffaf0; border:2px solid #8a6340; border-bottom-width:4px; border-radius:6px; }
+  .stage { display:flex; gap:12px; margin:6px 0 8px; padding:8px 0 6px; background:#f0dfba; border-radius:10px; } .stage div { flex:1; text-align:center; font-size:16px; line-height:1.2; } .stage svg { display:block; margin:0 auto 4px; height:124px; color:var(--ink); fill:var(--ink); }
+  #say { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); }
+  @media (prefers-reduced-motion:reduce) { .key .cap { transition:none; } }
+</style>
+</head>
+<body>
+<svg id="device" viewBox="0 0 1500 900" role="application" aria-label="Steamfoot, a handheld game. Press H for help.">
+  <defs>
+    <linearGradient id="paper" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#d3d8bd"/><stop offset="1" stop-color="#dcdcc0"/></linearGradient>
+    <linearGradient id="dawn" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#d5dcc6"/><stop offset=".45" stop-color="#f1dcb9"/><stop offset="1" stop-color="#f3c9a2"/></linearGradient>
+    <linearGradient id="enamel" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#7f9460"/><stop offset=".12" stop-color="#6b8050"/><stop offset=".8" stop-color="#55683f"/><stop offset="1" stop-color="#435331"/></linearGradient>
+    <linearGradient id="clay" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#d6764f"/><stop offset=".5" stop-color="#bb5b3a"/><stop offset="1" stop-color="#8f3f27"/></linearGradient>
+    <linearGradient id="brass" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ecd08d"/><stop offset=".5" stop-color="#b98f47"/><stop offset="1" stop-color="#dcbc75"/></linearGradient>
+    <linearGradient id="leather" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#6e4428"/><stop offset=".5" stop-color="#94613b"/><stop offset="1" stop-color="#6e4428"/></linearGradient>
+    <pattern id="map" width="600" height="450" patternUnits="userSpaceOnUse"><rect width="600" height="450" fill="#e2d2ae"/><g fill="none" stroke="#c7ad7d" stroke-width="2"><path d="M0,90Q90,40 170,96T340,80T470,120T600,90M0,120Q100,80 180,130T350,112T480,152T600,120M0,154Q110,122 190,164T350,150T490,186T600,154M0,330Q120,280 210,320T400,300T600,330M0,362Q120,320 220,352T400,336T600,362"/><path d="M250,212Q300,180 352,208T352,262T252,258T250,212ZM270,222Q302,202 334,220T336,248T270,246T270,222ZM288,230Q302,222 318,230T316,240T288,240Z"/></g><path stroke="#d3bd90" stroke-width="1.5" fill="none" d="M0,0H600M0,225H600M0,0V450M300,0V450"/></pattern>
+    <clipPath id="glass"><rect width="1200" height="640" rx="14"/></clipPath>
+    <radialGradient id="shade" cx=".5" cy=".5" r=".72"><stop offset=".6" stop-color="#5a3f1c" stop-opacity="0"/><stop offset="1" stop-color="#5a3f1c" stop-opacity=".34"/></radialGradient>
+    <g id="round"><circle r="36" cy="7" fill="#2b341f" opacity=".55"/></g>
+  </defs>
+  <!-- the field table: a survey map (drawn far past the edges, so every window shape is filled) -->
+  <rect x="-1500" y="-900" width="4500" height="2700" fill="url(#map)"/><rect x="-420" y="-380" width="2340" height="1660" fill="url(#shade)"/>
+  <!-- strap, neck and cap of the flask -->
+  <g id="strap"><path d="M150,170C40,60 40,-60 60,-400L132,-400C116,-40 130,40 232,112Z" fill="url(#leather)"/><path d="M1350,170C1460,60 1460,-60 1440,-400L1368,-400C1384,-40 1370,40 1268,112Z" fill="url(#leather)"/><path d="M158,150C66,60 62,-70 78,-400M1342,150C1434,60 1438,-70 1422,-400" fill="none" stroke="#e0bb86" stroke-width="3" stroke-dasharray="12 9"/></g>
+  <ellipse cx="750" cy="880" rx="690" ry="26" fill="#4a3417" opacity=".35"/>
+  <path d="M640,62V34H860V62Z" fill="#4a5a37"/><rect x="622" y="-14" width="256" height="52" rx="14" fill="url(#clay)"/><path d="M650,-14V38M682,-14V38M714,-14V38M746,-14V38M778,-14V38M810,-14V38M842,-14V38" stroke="#7d3520" stroke-width="5" opacity=".6"/>
+  <!-- body -->
+  <path id="body" d="M320,48H1180C1390,48 1488,210 1488,452C1488,700 1390,872 1180,872H320C110,872 12,700 12,452C12,210 110,48 320,48Z" fill="url(#clay)"/>
+  <path d="M322,62H1178C1380,62 1474,220 1474,452C1474,690 1380,856 1178,856H322C120,856 26,690 26,452C26,220 120,62 322,62Z" fill="url(#enamel)"/>
+  <path d="M322,76H1178C1370,76 1460,226 1460,452C1460,684 1370,842 1178,842H322C130,842 40,684 40,452C40,226 130,76 322,76Z" fill="none" stroke="#a5b886" stroke-width="2.5" opacity=".55"/>
+  <g id="speckle" fill="#f0eccf" opacity=".28"></g>
+  <path d="M95,250Q150,120 320,92" fill="none" stroke="#fff" stroke-width="12" stroke-linecap="round" opacity=".18"/>
+  <!-- names -->
+  <text x="750" y="106" text-anchor="middle" font-size="35" font-weight="800" letter-spacing="15" fill="#f6e8c6">STEAMFOOT</text>
+  <text x="352" y="103" text-anchor="middle" font-size="18" font-weight="700" letter-spacing="5" fill="#dfe2b9">QUARTZETTE</text>
+  <text x="1148" y="103" text-anchor="middle" font-size="18" font-weight="700" letter-spacing="3" fill="#dfe2b9">GEYSER SURVEY</text>
+  <!-- window -->
+  <rect x="190" y="118" width="1120" height="612" rx="34" fill="url(#brass)"/><rect x="197" y="125" width="1106" height="598" rx="28" fill="#2f3a24"/>
+  <g transform="translate(210 136) scale(.9)"><g clip-path="url(#glass)"><g id="lcd"></g><path d="M0,0H1200V10H10V640H0Z" fill="#1c2216" opacity=".2"/></g></g>
+  <!-- compass pad -->
+  <g transform="translate(111 440)">
+    <circle r="76" cy="6" fill="#2b341f" opacity=".5"/><circle r="74" fill="url(#brass)"/><circle r="66" fill="#33402a"/>
+    <g stroke="#c9a257" stroke-width="2" opacity=".7"><path d="M-46,-46L-38,-38M46,-46L38,-38M-46,46L-38,38M46,46L38,38"/></g>
+    <g class="key" id="k-up" data-cmd="up" role="button" aria-label="Up (arrow up or W)"><path d="M0,0L-44,-62H44Z" fill="transparent"/><g class="cap"><path d="M0,-61L23,-26Q0,-12 -23,-26Z" fill="url(#clay)"/><path class="lamp" d="M0,-61L23,-26Q0,-12 -23,-26Z" fill="#e39a2e"/><text class="glyph" y="-26" text-anchor="middle" style="font-size:19px">W</text></g></g>
+    <g class="key" id="k-down" data-cmd="down" role="button" aria-label="Down (arrow down or S)"><path d="M0,0L-44,62H44Z" fill="transparent"/><g class="cap"><path d="M0,61L23,26Q0,12 -23,26Z" fill="url(#clay)"/><path class="lamp" d="M0,61L23,26Q0,12 -23,26Z" fill="#e39a2e"/><text class="glyph" y="39" text-anchor="middle" style="font-size:19px">S</text></g></g>
+    <g class="key" id="k-left" data-cmd="left" role="button" aria-label="Left (arrow left or A)"><path d="M0,0L-62,-44V44Z" fill="transparent"/><g class="cap"><path d="M-61,0L-26,-23Q-12,0 -26,23Z" fill="url(#clay)"/><path class="lamp" d="M-61,0L-26,-23Q-12,0 -26,23Z" fill="#e39a2e"/><text class="glyph" x="-33" y="7" text-anchor="middle" style="font-size:19px">A</text></g></g>
+    <g class="key" id="k-right" data-cmd="right" role="button" aria-label="Right (arrow right or D)"><path d="M0,0L62,-44V44Z" fill="transparent"/><g class="cap"><path d="M61,0L26,-23Q12,0 26,23Z" fill="url(#clay)"/><path class="lamp" d="M61,0L26,-23Q12,0 26,23Z" fill="#e39a2e"/><text class="glyph" x="33" y="7" text-anchor="middle" style="font-size:19px">D</text></g></g>
+    <circle r="9" fill="url(#brass)"/>
+    <text y="-90" text-anchor="middle" font-size="19" font-weight="700" letter-spacing="2" fill="#f3e6c8">WALK</text>
+    <text y="108" text-anchor="middle" font-size="19" font-weight="700" letter-spacing="1" fill="#f3e6c8">ARROWS</text><text y="131" text-anchor="middle" font-size="19" font-weight="700" letter-spacing="1" fill="#f3e6c8">or WASD</text>
+  </g>
+  <!-- action stone -->
+  <g transform="translate(1389 440)"><g class="key" id="k-act" data-cmd="act" role="button" aria-label="Take or tuck (Space or Enter)">
+    <path d="M-60,14Q-64,-46 0,-52Q64,-46 60,14Q56,66 0,70Q-56,66 -60,14Z" fill="#2b341f" opacity=".55"/>
+    <g class="cap"><path d="M-62,2Q-66,-58 0,-64Q66,-58 62,2Q58,54 0,58Q-58,54 -62,2Z" fill="url(#brass)"/><path d="M-54,2Q-58,-50 0,-56Q58,-50 54,2Q50,46 0,50Q-50,46 -54,2Z" fill="url(#clay)"/><path class="lamp" d="M-54,2Q-58,-50 0,-56Q58,-50 54,2Q50,46 0,50Q-50,46 -54,2Z" fill="#e39a2e"/>
+      <path fill="none" stroke="#fff2d8" stroke-width="5" stroke-linejoin="round" d="M-34,16Q-32,-30 0,-32Q32,-30 34,16ZM-12,-28L-17,-10L-9,4H9L17,-10L12,-28M-17,-10H-31M17,-10H31M-9,4L-13,16M9,4L13,16"/><path stroke="#fff2d8" stroke-width="5" stroke-linecap="round" d="M-38,26H38"/></g>
+    <text class="name" y="-80" text-anchor="middle">TAKE</text><text class="name" y="98" text-anchor="middle">TUCK</text><text class="name" y="124" text-anchor="middle" style="font-size:17px">SPACE</text></g>
+  </g>
+  <!-- lower row -->
+  <g id="row"></g>
+</svg>
+<div id="card" role="dialog" aria-label="Help" hidden></div>
+<div id="say" role="status" aria-live="polite"></div>
+<script>
+"use strict";
+/* The lower row of keys, the enamel speckles and the help card are written here to keep the markup short. */
+(() => {
+  const icon = {
+    clock: '<circle r="13" fill="none" stroke="#fff6e2" stroke-width="4"/><path d="M0,-7V1L6,4" fill="none" stroke="#fff6e2" stroke-width="4" stroke-linecap="round"/>',
+    pause: '<path d="M-9,-11H-3V11H-9ZM3,-11H9V11H3Z" fill="#fff6e2"/>',
+    restart: '<path d="M9,-7A12,12 0 1 0 12,3" fill="none" stroke="#fff6e2" stroke-width="4.5" stroke-linecap="round"/><path d="M14,-14V-2L3,-5Z" fill="#fff6e2"/>',
+    sound: '<path d="M-13,-5H-7L1,-12V12L-7,5H-13Z" fill="#fff6e2"/><path class="wave" d="M6,-6Q11,0 6,6M11,-11Q19,0 11,11" fill="none" stroke="#fff6e2" stroke-width="3.5" stroke-linecap="round"/><path class="slash" d="M6,-6L16,6M16,-6L6,6" stroke="#fff6e2" stroke-width="4" stroke-linecap="round"/>'
+  };
+  const keys = [['k-a', 'A', '1', 'GAME A', '1'], ['k-b', 'B', '2', 'GAME B', '2'], ['k-clock', 'clock', icon.clock, 'CLOCK', 'T'], ['k-pause', 'pause', icon.pause, 'PAUSE', 'P'], ['k-restart', 'restart', icon.restart, 'RESTART', 'R'], ['k-sound', 'sound', icon.sound, 'SOUND', 'M'], ['k-help', 'help', '?', 'HELP', 'H']];
+  document.getElementById('row').innerHTML = keys.map(([id, cmd, face, name, key], i) =>
+    `<g transform="translate(${330 + i * 140} 772)"><g class="key" id="${id}" data-cmd="${cmd}" role="button" aria-label="${name} (key ${key})"><rect x="-60" y="-40" width="120" height="102" fill="transparent"/><use href="#round"/><g class="cap"><circle r="34" fill="url(#brass)"/><circle r="28" fill="url(#clay)"/><circle class="lamp" r="28" fill="#e39a2e"/>${face.length > 1 ? face : `<text class="glyph" y="10" text-anchor="middle">${face}</text>`}</g><text class="name" y="59" text-anchor="middle" style="font-size:18px">${name}${key.match(/\d/) ? '' : ` <tspan fill="#ffd98a">${key}</tspan>`}</text></g></g>`).join('');
+  let r = 7, d = ''; const n = () => (r = (r * 16807) % 2147483647) / 2147483647;
+  for (let i = 0; i < 230; i++) { const x = 60 + n() * 1380, y = 80 + n() * 760; if (Math.hypot(Math.max(0, Math.abs(x - 750) - 440) / 260, (y - 452) / 380) < 1) d += `<circle cx="${x | 0}" cy="${y | 0}" r="${(1 + n() * 1.8).toFixed(1)}"/>`; }
+  document.getElementById('speckle').innerHTML = d;
+})();
+/* ======================================================================
+   1. GAME LOGIC  (pure: no DOM, no clock, no Math.random)
+
+   Time is counted in ticks. 12 ticks = 1 beat. The valley's rules are all
+   written in ticks, so the game stays equally survivable at any tempo;
+   only the length of a tick in milliseconds changes with the score.
+   ====================================================================== */
+const Logic = (() => {
+  const TPB = 12, COLS = 8, CAMP = 0, BED = 7;
+  const BUBBLE = 24, HISS = 24, ERUPT = 18;      // length of each geyser stage
+  const BUBBLE_MIN = 14;                         // bubbling gets shorter as the score rises
+  const LEAD = BUBBLE + HISS;                    // longest first warning to eruption
+  const RECOVER = [3, 6, 9, 12, 15];             // ticks before the next step, by load
+  const PICK = 9, BANK = 14;                     // pause after a pick-up / at the tent
+  const TUCK = 48, STONE_COOL = 120;             // stone: time on it, time to cool
+  const COOL = 9 * TPB;                          // a warmth bar is lost this often
+  const MAX_LOAD = 4, MAX_WARM = 4;
+  const REGROW_SMALL = 15 * TPB, REGROW_BED = 6 * TPB;
+  const FOG_WIDTH = 3, FOG_STEP = 5 * TPB;
+
+  const id = (lane, col) => lane * COLS + col;   // lane 0 = upper, 1 = lower
+  const laneOf = c => c >> 3, colOf = c => c & 7;
+  const STONES = [id(0, 3), id(1, 5)];
+  const SPOTS = [id(1, 2), id(0, 4), id(0, 6)];
+  const PHRASES = ['east', 'west', 'zigzag', 'checker', 'curtain', 'lane'];
+
+  /* Cells one step away. Camp (column 0) is included: it is always safe. */
+  const NEXT = Array.from({ length: 16 }, (_, c) => {
+    const l = laneOf(c), k = colOf(c), out = [id(1 - l, k)];
+    if (k > 0) out.push(id(l, k - 1));
+    if (k < BED) out.push(id(l, k + 1));
+    return out;
+  });
+
+  /* Seeded random source (mulberry32), kept inside the state. */
+  function rnd(s) {
+    s.rng = (s.rng + 0x6D2B79F5) | 0;
+    let t = Math.imul(s.rng ^ (s.rng >>> 15), 1 | s.rng);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  }
+  const pick = (s, a) => a[Math.floor(rnd(s) * a.length)];
+
+  function create(mode, seed) {
+    return {
+      mode, rng: seed | 0, tick: 0, phase: 'play',
+      lane: 1, col: CAMP, face: 1, stride: 0,
+      load: [], warm: 0, coolT: 0,
+      recover: 0, buf: null, pickT: 0, cheerT: 0,
+      tucked: false, tuckT: 0, soaked: false,
+      stones: [0, 0],                            // ticks of cooling left, per stone
+      spots: [0, 0, 0],                          // ticks until regrown (0 = ready)
+      bed: [2, 2], bedT: [0, 0],
+      q: [],                                     // eruptions: {c: cell, t: start tick, b: bubbling ticks}
+      nextPhrase: 30, nextSingle: 200, bag: [], seis: {},
+      fog: mode === 'B' ? 3 : -9, fogDir: 1, fogT: FOG_STEP,
+      total: 0, pending: 0, misses: 0, double: false, bonusT: 0,
+      missT: 0, missCell: 0, lost: 0, idle: 0, trips: 0, events: []
+    };
+  }
+
+  /* ---- difficulty ------------------------------------------------------
+     Rises inside every hundred, then drops back a little at the next one.
+     It stops climbing at 800, so a wrapped score keeps a fair speed. */
+  function level(s) {
+    const h = Math.floor(s.total / 100);
+    return Math.min(8, h) + 1.6 * (s.total % 100) / 100 + (s.mode === 'B' ? .6 : 0);
+  }
+  const beatMs = s => 660 - 300 * (1 - Math.exp(-level(s) / 4));
+  const bubble = s => Math.max(BUBBLE_MIN, Math.round(BUBBLE - 1.3 * level(s)));
+  const tickMs = s => s.phase === 'play' ? beatMs(s) / TPB : 46;
+
+  /* ---- geysers --------------------------------------------------------- */
+  const fogged = (s, col) => col >= s.fog && col < s.fog + FOG_WIDTH;
+  /* true stage of a cell: 0 still, 1 bubbling, 2 hissing, 3 erupting */
+  function stage(s, c) {
+    for (const e of s.q) if (e.c === c) {
+      const d = s.tick - e.t;
+      if (d >= -HISS - e.b && d < ERUPT) return d < -HISS ? 1 : d < 0 ? 2 : 3;
+    }
+    return 0;
+  }
+  /* what the player can see: fog hides the bubbling stage */
+  const shown = (s, c) => {
+    const g = stage(s, c);
+    return g === 1 && fogged(s, colOf(c)) ? 0 : g;
+  };
+
+  /* ---- fairness --------------------------------------------------------
+     Rule 1 (always): while a cell hisses and erupts, at least one cell next
+       to it stays quiet from the start of the hiss until well afterwards.
+       A full basket recovers in 15 ticks and a hiss lasts 24, so Bram can
+       always reach that cell, and the same rule protects him there.
+     Rule 2 (no false refuge): if next-door geysers erupt less than 33 ticks
+       apart, the later one must already be bubbling in plain sight when the
+       first one hisses. In Game B fog may hide it, so there they must erupt
+       together or 33 ticks apart. A cell that looks quiet is never a trap.
+     An eruption that would break a rule is left out of the pattern. */
+  const GUARD = ERUPT + 12;
+  function quiet(q, c, t) {                      // no eruption on c around time t
+    if (colOf(c) === CAMP) return true;
+    for (const e of q) if (e.c === c && e.t + ERUPT > t - HISS && e.t < t + GUARD) return false;
+    return true;
+  }
+  const refuge = (q, e) => NEXT[e.c].some(n => quiet(q, n, e.t));
+  function allowed(s, c, t) {
+    if (colOf(c) === CAMP) return false;
+    const add = { c, t, b: bubble(s) }, q = s.q.concat(add);
+    for (const e of s.q) {
+      if (e.c === c && Math.abs(e.t - t) < LEAD + ERUPT + 6) return false;
+      if (NEXT[c].includes(e.c)) {
+        const d = Math.abs(e.t - t);
+        if (d < 33 && d >= (s.mode === 'B' ? 3 : e.t > t ? e.b : add.b)) return false;
+      }
+    }
+    if (!refuge(q, add)) return false;
+    for (const e of s.q) if (NEXT[c].includes(e.c) && e.t + ERUPT > s.tick && !refuge(q, e)) return false;
+    return true;
+  }
+  function erupt(s, c, t) { if (allowed(s, c, t)) { s.q.push({ c, t, b: bubble(s) }); return true; } return false; }
+
+  /* ---- eruption patterns: lists of [cell, delay] ----------------------- */
+  function phrase(s, kind, lv) {
+    const out = [], a = rnd(s) < .5 ? 0 : 1, leap = s.mode === 'B' ? 2 : 1;
+    const add = (l, k, d) => { if (k >= 1 && k <= BED) out.push([id(l, k), d]); };
+    if (kind === 'east') for (let k = 1; k <= BED; k += leap) add(a, k, (k - 1) * 12);
+    if (kind === 'west') for (let k = BED; k >= 1; k -= leap) add(a, k, (BED - k) * 12);
+    if (kind === 'zigzag') for (let k = 1; k <= BED; k++) add((k + a) & 1, k, (k - 1) * 14);
+    if (kind === 'checker') for (let r = 0; r < (lv > 3 ? 3 : 2); r++)
+      for (let k = 1; k <= BED; k++) add((k + a + r) & 1, k, r * 48);
+    if (kind === 'curtain') {
+      const o = 1 + Math.floor(rnd(s) * 3);
+      for (let r = 0; r < (lv > 2 ? 3 : 2); r++) for (let k = o + r - 3; k <= BED; k += 3) { add(0, k, r * 44); add(1, k, r * 44); }
+    }
+    if (kind === 'lane') for (let r = 0; r < 2; r++) for (let k = 1; k <= BED; k++) add((a + r) & 1, k, r * 50);
+    return out;
+  }
+  function direct(s) {
+    const lv = level(s);
+    s.q = s.q.filter(e => e.t + ERUPT + LEAD > s.tick);
+    if (s.tick >= s.nextPhrase) {
+      if (!s.bag.length) {
+        s.bag = PHRASES.filter((_, i) => i < 3 || (i === 3 && lv > .25) || (i === 4 && lv > .6) || (i === 5 && lv > .9));
+        for (let i = s.bag.length - 1; i > 0; i--) { const j = Math.floor(rnd(s) * (i + 1)); [s.bag[i], s.bag[j]] = [s.bag[j], s.bag[i]]; }
+      }
+      const kind = s.bag.pop(), t0 = s.tick + LEAD;
+      let last = 0;
+      for (const [c, d] of phrase(s, kind, lv)) if (erupt(s, c, t0 + d)) last = Math.max(last, d);
+      s.seis[kind] = t0 + last;
+      const gap = Math.max(4, 54 - 7 * lv);      // quiet time between patterns
+      s.nextPhrase = s.tick + last + Math.round(gap * (.7 + .6 * rnd(s)));
+    }
+    /* A lone geyser under Bram's feet, so nobody can wait in the field. */
+    if (s.tick >= s.nextSingle) {
+      const here = id(s.lane, s.col);
+      erupt(s, s.col > 0 && rnd(s) < .75 ? here : id(rnd(s) < .5 ? 0 : 1, 1 + Math.floor(rnd(s) * BED)), s.tick + LEAD);
+      s.nextSingle = s.tick + Math.round(Math.max(40, 150 - 13 * lv) * (.7 + .6 * rnd(s)));
+    }
+  }
+
+  /* ---- value of the basket --------------------------------------------- */
+  function worth(s) {
+    const n = s.load.length;
+    if (!n) return 0;
+    const sum = s.load.reduce((a, b) => a + b, 0);
+    return Math.max(1, Math.round(sum * (n + 1) / 2 * s.warm / MAX_WARM));
+  }
+  function addPoint(s) {
+    const n = s.double ? 2 : 1;
+    for (let i = 0; i < n; i++) {
+      s.total++;
+      const shownScore = s.total % 1000;
+      if (shownScore === 0) s.events.push('wrap');
+      if (shownScore === 200 || shownScore === 500) {
+        if (s.misses) { s.misses = 0; s.events.push('clear'); }
+        else { s.double = true; s.events.push('double'); }
+        s.bonusT = 60;
+      }
+    }
+  }
+
+  /* ---- Bram ------------------------------------------------------------ */
+  const stoneAt = s => STONES.indexOf(id(s.lane, s.col));
+  function crystalHere(s) {
+    if (s.col === BED) return s.bed[s.lane] > 0 ? 2 : 0;
+    const i = SPOTS.indexOf(id(s.lane, s.col));
+    return i >= 0 && s.spots[i] === 0 ? 1 : 0;
+  }
+  function untuck(s) {
+    s.tucked = false; s.stones[stoneAt(s)] = STONE_COOL; s.events.push('untuck');
+  }
+  function miss(s) {
+    while (s.pending > 0) { s.pending--; addPoint(s); }
+    s.misses++; s.double = false; s.phase = 'miss'; s.missT = 0; s.lost = 0;
+    s.missCell = id(s.lane, s.col); s.buf = null; s.tucked = false;
+    s.events.push('miss');
+  }
+  const missFrames = s => 10 + (colOf(s.missCell) + 1) * 4 + 30;
+
+  /* A key press. Steps and pick-ups wait for Bram to recover (one press is
+     remembered); tucking is a reflex and works at once. */
+  function command(s, cmd) {
+    if (s.phase !== 'play') return;
+    s.idle = 0;
+    if (cmd === 'act') {
+      const st = stoneAt(s);
+      if (s.tucked) { untuck(s); s.recover = RECOVER[0]; return; }
+      if (st >= 0) {
+        if (s.stones[st] === 0) {
+          s.tucked = true; s.tuckT = TUCK; s.soaked = false; s.buf = null; s.recover = 0;
+          s.events.push('tuck');
+        } else s.events.push('deny');
+        return;
+      }
+      if (!crystalHere(s) || s.load.length >= MAX_LOAD) { s.events.push('deny'); return; }
+      if (s.recover > 0) { s.buf = cmd; return; }
+      const v = crystalHere(s);
+      s.load.push(v);
+      if (s.col === BED) { s.bed[s.lane]--; if (!s.bedT[s.lane]) s.bedT[s.lane] = REGROW_BED; }
+      else s.spots[SPOTS.indexOf(id(s.lane, s.col))] = REGROW_SMALL;
+      s.warm = s.load.length === 1 ? MAX_WARM : Math.min(MAX_WARM, s.warm + 1);
+      s.coolT = COOL; s.recover = PICK; s.pickT = PICK;
+      s.events.push('take');
+      return;
+    }
+    let l = s.lane, k = s.col;
+    if (cmd === 'up') l = 0; else if (cmd === 'down') l = 1;
+    else if (cmd === 'left') k--; else if (cmd === 'right') k++;
+    if (k < 0 || k > BED || (l === s.lane && k === s.col)) return;
+    if (s.tucked) { untuck(s); s.recover = 0; }
+    if (s.recover > 0) { s.buf = cmd; return; }
+    if (k !== s.col) s.face = k > s.col ? 1 : -1;
+    s.lane = l; s.col = k; s.stride ^= 1; s.cheerT = 0; s.pickT = 0;
+    s.recover = RECOVER[s.load.length];
+    s.events.push('step');
+    if (k === CAMP && s.load.length) {
+      s.pending += worth(s); s.trips++;
+      s.events.push('bank' + s.load.length);
+      s.load = []; s.warm = 0; s.recover = BANK; s.cheerT = 26;
+    }
+    if (stage(s, id(l, k)) === 3 && k > 0) miss(s);
+  }
+
+  /* One tick of the valley. */
+  function tick(s) {
+    s.tick++;
+    if (s.bonusT > 0) s.bonusT--;
+    if (s.phase === 'miss') {
+      if (++s.missT === 10) { s.lost = s.load.length; s.load = []; s.warm = 0; }   // the basket empties in mid-air
+      if (s.missT < missFrames(s)) return;
+      if (s.misses >= 3) { s.phase = 'over'; s.events.push('over'); return; }
+      Object.assign(s, { phase: 'play', lane: 1, col: CAMP, face: 1, load: [], warm: 0, recover: 0, buf: null,
+        q: [], seis: {}, nextPhrase: s.tick + 20, nextSingle: s.tick + 150 });
+      return;
+    }
+    if (s.phase !== 'play') return;
+    direct(s);
+    if (s.mode === 'B' && --s.fogT <= 0) {
+      s.fogT = FOG_STEP; s.fog += s.fogDir;
+      if (s.fog >= BED - FOG_WIDTH + 1 || s.fog <= 1) s.fogDir = s.fog <= 1 ? 1 : -1;
+    }
+    s.stones = s.stones.map(v => Math.max(0, v - 1));
+    s.spots = s.spots.map(v => Math.max(0, v - 1));
+    for (const l of [0, 1]) if (s.bedT[l] > 0 && --s.bedT[l] === 0) { s.bed[l]++; if (s.bed[l] < 2) s.bedT[l] = REGROW_BED; }
+    if (s.pending > 0) { s.pending--; addPoint(s); s.events.push('point'); }
+    if (s.pickT > 0) s.pickT--;
+    if (s.cheerT > 0) s.cheerT--;
+    s.idle++;
+    const here = id(s.lane, s.col), g = stage(s, here);
+    if (s.tucked) {
+      if (g === 3 && !s.soaked) {                // steam re-warms the basket
+        s.soaked = true;
+        if (s.load.length) { s.warm = MAX_WARM; s.coolT = COOL; s.events.push('rewarm'); }
+      }
+      if (s.tuckT > 0) s.tuckT--;
+      else if (g < 2) { untuck(s); s.recover = RECOVER[0]; }   // never comes out into steam by himself
+    } else {
+      if (s.load.length && --s.coolT <= 0) { s.coolT = COOL; if (s.warm > 1) { s.warm--; s.events.push('cool'); } }
+      if (g === 3 && s.col > 0) { miss(s); return; }
+      if (s.recover > 0 && --s.recover === 0 && s.buf) { const b = s.buf; s.buf = null; command(s, b); if (s.phase !== 'play') return; }
+    }
+    for (const e of s.q) {
+      if (e.t === s.tick) s.events.push('erupt');
+      if (e.t - HISS === s.tick && e.c === here && s.col > 0 && !s.tucked) s.events.push('warn');
+    }
+  }
+
+  /* ---- a player for the demo and the tests -----------------------------
+     It plans only with geysers that can be seen (and have been visible for
+     `lag` ticks), so it is a fair stand-in for a person. */
+  function bot(s, o = {}) {
+    if (s.phase !== 'play') return null;
+    const lag = o.lag || 0, want = o.want || MAX_LOAD, here = id(s.lane, s.col);
+    const seen = s.q.filter(e => {
+      const from = e.t - HISS - (fogged(s, colOf(e.c)) ? 0 : e.b);
+      return s.tick >= from + lag && s.tick < e.t + ERUPT;
+    }).map(e => o.guess ? { c: e.c, t: e.t + o.guess(e) } : e);
+    const bad = (c, a, b) => colOf(c) > 0 && seen.some(e => e.c === c && a < e.t + ERUPT + 1 && b > e.t - 2);
+    const st = stoneAt(s), danger = seen.find(e => e.c === here);
+    if (s.tucked) {
+      if (danger) return null;
+      if (s.tuckT > TUCK - 6) return null;
+    } else if (st >= 0 && s.stones[st] === 0 && danger && danger.t - s.tick < 22 && (s.load.length || o.shy)) return 'act';
+    if (s.recover > 0) return null;
+    const cost = RECOVER[s.load.length];
+    if (s.load.length < want && crystalHere(s) && !bad(here, s.tick, s.tick + PICK + cost + 2)) return 'act';
+    /* goals: camp when the basket is full enough, else crystals */
+    const goal = c => {
+      if (s.load.length >= want) return colOf(c) === 0;
+      if (colOf(c) === BED) return s.bed[laneOf(c)] > 0;
+      const i = SPOTS.indexOf(c); return i >= 0 && s.spots[i] === 0 && s.load.length > 0;
+    };
+    const none = s.load.length < want && !s.bed[0] && !s.bed[1];
+    /* breadth-first search over (cell, time) */
+    const T0 = s.tick, END = T0 + 100, dirs = [['up', 0], ['down', 0], ['left', -1], ['right', 1]];
+    let best = null, bestV = -1e9;
+    const been = new Set(), line = [[{ c: here, t: T0, first: null }]];     // line[t] = nodes at that time
+    const push = n => { (line[n.t - T0] || (line[n.t - T0] = [])).push(n); };
+    for (let i = 0; i < line.length; i++) for (const n of line[i] || []) {
+      const key = n.c * 1000 + i;
+      if (been.has(key)) continue; been.add(key);
+      if (n.c !== here && (goal(n.c) || (none && s.load.length && colOf(n.c) === 0)) && !bad(n.c, n.t, n.t + 14)) return n.first === 'wait' ? null : n.first;
+      const target = s.load.length >= want ? 0 : BED;
+      const v = Math.min(n.t - T0, 90) * 10 - Math.abs(colOf(n.c) - target) * 3 - (n.first ? 0 : -1);
+      if (v > bestV) { bestV = v; best = n; }
+      if (n.t >= END) continue;
+      if (!bad(n.c, n.t, n.t + 3)) push({ c: n.c, t: n.t + 2, first: n.first || 'wait' });
+      for (const [d, dk] of dirs) {
+        const l = d === 'up' ? 0 : d === 'down' ? 1 : laneOf(n.c), k = colOf(n.c) + dk;
+        if (k < 0 || k > BED || id(l, k) === n.c) continue;
+        const c = id(l, k);
+        if (!bad(c, n.t, n.t + cost + 1)) push({ c, t: n.t + cost, first: n.first || d });
+      }
+    }
+    return best && best.first !== 'wait' ? best.first : null;
+  }
+
+  return { create, tick, command, stage, shown, fogged, level, bubble, beatMs, tickMs, worth, bot, crystalHere, stoneAt, missFrames, refuge, allowed, id, laneOf, colOf,
+    NEXT, STONES, SPOTS, PHRASES, TPB, BUBBLE, HISS, ERUPT, LEAD, RECOVER, TUCK, STONE_COOL, MAX_LOAD, MAX_WARM, BED };
+})();
+/* ======================================================================
+   2. ARTWORK
+   The LCD is an SVG of 1200 x 640 units. Printed scenery lies at the back.
+   In front of it, every figure that can ever appear is already in place as
+   a segment (class "seg"); drawing a frame only switches segments on or off.
+   ====================================================================== */
+const Art = (() => {
+  const X = c => 144 + c * 131;                  // centre of a column
+  const GROUND = [352, 590];                     // feet level of each lane
+  const isStone = c => Logic.STONES.includes(c), isSpot = c => Logic.SPOTS.includes(c);
+  const poolX = c => isSpot(c) ? -16 : 0;
+  const f1 = n => Math.round(n * 10) / 10;
+
+  /* ---- shapes used by several segments --------------------------------- */
+  const ring = (x, y, r) => `M${f1(x - r)},${f1(y)}a${r},${r} 0 1 0 ${2 * r},0a${r},${r} 0 1 0 ${-2 * r},0Z`;
+  const gem = (x, y, w, h, rot = 0) => `<path fill-rule="evenodd" transform="translate(${x} ${y}) rotate(${rot})" d="M0,${-h}L${w / 2},${-h * .68}V0H${-w / 2}V${-h * .68}ZM${-w * .16},${-h * .62}L${-w * .3},${-h * .56}V-3H${-w * .16}Z"/>`;
+  const line = (d, w = 5) => `<path d="${d}" fill="none" stroke="currentColor" stroke-width="${w}" stroke-linecap="round" stroke-linejoin="round"/>`;
+
+  /* Bram, facing right, feet at (0,0). Real gaps between the plates let the
+     printed background show through, as on glass. */
+  const bram = {
+    shell: `<path fill-rule="evenodd" d="M-13,-67Q0,-72 13,-67L21,-47L11,-33H-11L-21,-47ZM-8,-61L-14,-47L-7,-38H7L14,-47L8,-61ZM-6,-57H6L10,-47L5,-41H-5L-10,-47Z"/>
+      <path fill-rule="evenodd" d="M-17,-65Q-38,-56 -43,-33H-15L-25,-47ZM-21,-58Q-33,-51 -37,-38H-24L-30,-47Z"/>
+      <path fill-rule="evenodd" d="M17,-65Q38,-56 43,-33H15L25,-47ZM21,-58Q33,-51 37,-38H24L30,-47Z"/>
+      <path d="M-45,-29H-29V-18H-46Q-51,-24 -45,-29ZM-26,-29H-10V-18H-26ZM-7,-29H7V-18H-7ZM10,-29H26V-18H10ZM29,-29H45Q51,-24 46,-18H29Z"/>`,
+    basket: `<path fill-rule="evenodd" d="M-24,-96H24L19,-72Q0,-77 -19,-72ZM-17,-91L-15,-86H-7V-91ZM-3,-91V-86H5V-91ZM9,-91V-86H16L17,-91ZM-12,-83L-11,-79L-3,-80V-83ZM1,-83V-80L11,-79L12,-83Z"/>`,
+    lid: `<path d="M-27,-99Q0,-117 27,-99Z"/><circle cx="0" cy="-113" r="4"/>`,
+    lidUp: `<g transform="translate(-25 -96) rotate(118) scale(1 -1)"><path d="M0,-1Q23,-18 47,-1Z"/><circle cx="23" cy="-14" r="4"/></g>`,
+    gem1: gem(-12, -98, 13, 21, -10), gem2: gem(15, -98, 13, 20, 12), gem3: gem(2, -98, 13, 30, 0), gem4: gem(21, -113, 12, 24, 38),
+    headUp: `<path fill-rule="evenodd" d="M38,-31Q49,-35 49,-49Q48,-56 52,-60H76Q83,-54 80,-47Q77,-41 65,-40Q61,-24 44,-19Q46,-27 38,-31ZM${70 - 3.6},-52a3.6,3.6 0 1 0 7.2,0a3.6,3.6 0 1 0 -7.2,0ZM${71 - 1.4},-52a1.6,1.6 0 1 0 3.2,0a1.6,1.6 0 1 0 -3.2,0Z"/>
+      <path d="M49,-63Q51,-77 64,-77Q75,-76 76,-67L88,-65Q88,-62 84,-62Z"/><path d="M-50,-24L-62,-15L-48,-16Z"/>`,
+    headLow: `<path fill-rule="evenodd" d="M46,-31Q57,-34 66,-32Q83,-30 85,-19Q85,-8 73,-7Q61,-7 55,-14L46,-14ZM69,-27L80,-21L69,-15L68,-18L74,-21L68,-24Z"/>
+      <path d="M55,-36Q57,-51 70,-49Q82,-46 82,-34L94,-28Q93,-24 88,-25Q72,-36 55,-36Z"/><path d="M-50,-24L-62,-13L-48,-15Z"/>`,
+    sweat: line('M60,-59L55,-68M74,-58L76,-69M88,-49L97,-57', 4.5),
+    stepA: `<path d="M17,-15H34L46,-3Q48,2 42,2H29ZM-17,-15H-34L-29,-3L-34,2H-48Q-51,-2 -47,-5ZM-9,-15H5L3,0H-9Z"/>`,
+    stepB: `<path d="M16,-15H33L30,2H13Q11,-1 15,-4ZM-16,-15H-33L-37,-4Q-38,2 -33,2H-18ZM36,-15H43L41,-3H33Z"/>`,
+    heavy: `<path d="M20,-15H42Q52,-6 48,2H24Q22,-8 20,-15ZM-20,-15H-42Q-52,-6 -48,2H-24Q-22,-8 -20,-15ZM-13,-15H13L11,-7H-11Z"/>`,
+    /* tucked into the shell: a door of belly plate and two peeping eyes */
+    tuck: `<path fill-rule="evenodd" d="M-44,-15H44Q42,-2 30,0H-30Q-42,-2 -44,-15ZM6,-11V-3H33V-11Z"/><circle cx="14" cy="-7" r="2.6"/><circle cx="25" cy="-7" r="2.6"/>`,
+    cheerHead: `<path fill-rule="evenodd" d="M36,-31Q46,-44 45,-70Q40,-80 47,-88L66,-101Q72,-98 69,-92L62,-86L74,-86Q76,-76 62,-73Q62,-44 46,-20Q44,-28 36,-31ZM49,-83a3.4,3.4 0 1 0 6.8,0a3.4,3.4 0 1 0 -6.8,0Z"/>
+      <path d="M41,-92Q32,-104 43,-111Q54,-117 60,-108L70,-113Q73,-110 69,-106Z"/>`,
+    cheerLegs: `<path d="M20,-15H42L60,-29Q67,-31 66,-24L50,-4Q46,0 38,-1ZM-16,-15H-36L-40,-3Q-40,2 -35,2H-18Z"/>`,
+    cheerMark: line('M86,-104L94,-114M90,-88H102M84,-72L93,-64M-60,-74L-70,-82M-64,-56H-76', 5)
+  };
+  /* Bram in the air: legs out, cap gone, eye crossed */
+  const tumble = `<path fill-rule="evenodd" d="M-34,4Q-30,-34 0,-36Q30,-34 34,4ZM-13,-28L-19,-16L-10,-6H10L19,-16L13,-28ZM-9,-23H9L13,-16L7,-10H-7L-13,-16Z"/><path d="M-37,8H37L32,16H-32Z"/>
+    <path d="M22,19L38,35Q44,34 42,27L34,17ZM-22,19L-36,37Q-44,37 -42,29L-34,17ZM-7,19L-10,34Q-4,40 3,34L4,19Z"/>
+    <path fill-rule="evenodd" d="M37,2Q46,-4 48,-12Q56,-22 67,-14Q74,-4 65,3Q54,8 40,14ZM54,-13L59,-9L64,-14L66,-12L61,-7L65,-3L63,-1L59,-5L55,-1L53,-3L57,-7L52,-11Z"/>`;
+  /* Bram on his back at camp */
+  const flat = `<path fill-rule="evenodd" d="M-46,-32H46Q42,2 0,2Q-42,2 -46,-32ZM-14,-27L-20,-16L-11,-6H11L20,-16L14,-27ZM-9,-23H9L14,-16L8,-10H-8L-14,-16Z"/><path d="M-49,-43H49L46,-35H-46Z"/>
+    <path fill-rule="evenodd" d="M50,-41Q60,-40 62,-30Q74,-34 82,-24Q86,-12 74,-8Q60,-6 56,-16Q48,-26 48,-34ZM66,-25L70,-21L74,-25L77,-22L73,-18L77,-14L74,-11L70,-15L66,-11L63,-14L67,-18L63,-22Z"/>`;
+  const flatLegs = [`<path d="M-36,-46L-46,-70Q-40,-78 -32,-70L-22,-46ZM20,-46L30,-72Q38,-78 44,-70L35,-46Z"/>`,
+    `<path d="M-34,-46L-30,-74Q-22,-80 -16,-72L-20,-46ZM20,-46L14,-72Q20,-80 28,-74L34,-46Z"/>`];
+  const star = (x, y, r) => { let d = ''; for (let i = 0; i < 10; i++) { const a = -Math.PI / 2 + i * Math.PI / 5, q = i % 2 ? r * .42 : r; d += (i ? 'L' : 'M') + f1(x + q * Math.cos(a)) + ',' + f1(y + q * Math.sin(a)); } return d + 'Z'; };
+  const stars = `<path d="${star(66, -62, 9)}${star(88, -52, 7)}${star(50, -80, 6)}"/>`;
+
+  /* ---- geyser stages ---------------------------------------------------- */
+  const bubbles = `<path fill-rule="evenodd" d="${ring(-20, 19, 7)}${ring(-20, 19, 3)}${ring(-3, 23, 6)}${ring(-3, 23, 2.4)}${ring(14, 18, 8)}${ring(14, 18, 3.6)}${ring(29, 24, 5)}${ring(-34, 25, 4)}${ring(-44, 6, 5)}${ring(-44, 6, 2)}${ring(46, 4, 5.5)}${ring(46, 4, 2.2)}"/>`;
+  const hiss = line('M-51,10Q-62,-2 -52,-14T-53,-40T-54,-66M51,10Q62,-2 52,-14T53,-40T54,-66', 7) + line('M-65,-30Q-71,-40 -65,-50T-65,-72M65,-30Q71,-40 65,-50T65,-72', 5) +
+    line('M-40,-92L-47,-79M40,-92L47,-79M-28,21H-10M8,25H26', 5) + `<path d="M-24,33L-12,28L0,34L12,28L24,33V36H-24Z"/>`;
+  const jet = line('M0,22Q-9,-20 1,-58T0,-124', 14) + line('M-21,24Q-31,-16 -20,-50T-30,-104M21,24Q31,-16 20,-50T30,-104', 9) + `<path d="M-52,26Q-46,12 -36,24ZM52,26Q46,12 36,24Z"/>`;
+  /* the same eruption going round something solid: a tucked shell, or Bram at the moment of a miss */
+  const wrap = line('M-44,24Q-64,4 -58,-22T-62,-66T-44,-118M44,24Q64,4 58,-22T62,-66T44,-118', 9) + line('M-72,12Q-78,-8 -73,-26M72,12Q78,-8 73,-26', 5) + `<path d="M-52,26Q-46,12 -36,24ZM52,26Q46,12 36,24Z"/>`;
+  const plume = [line('M-14,-128Q-32,-116 -46,-128Q-60,-144 -42,-154Q-38,-172 -16,-162Q0,-176 16,-162Q38,-172 42,-154Q60,-144 46,-128Q32,-116 14,-128', 6) + `<path d="${ring(-46, -96, 5)}${ring(44, -84, 4)}${ring(-42, -62, 4)}${ring(50, -104, 4)}"/>`,
+    line('M-34,-139Q-24,-150 -14,-139M12,-144Q22,-154 32,-142', 5) + `<path d="${ring(-54, -80, 4)}${ring(-40, -40, 4)}${ring(42, -58, 5)}${ring(56, -88, 4)}${ring(46, -28, 4)}"/>`];
+  const pow = line('M-60,-96L-74,-108M60,-96L74,-108M-66,-44H-82M66,-20H82M0,-134V-150', 7);
+  const fog = line('M-60,6H-22M-8,4H34M48,8H62M-64,17H-40M-26,16H20M34,18H60M-54,28H-12M4,28H50M-46,-124H-6M10,-122H52M-20,-110H30', 6);
+
+  /* ---- the surveyor: a kiwi in a field hat ------------------------------- */
+  const kiwiBody = `<path fill-rule="evenodd" d="M-30,-26Q-30,-54 -4,-56Q18,-54 20,-30Q19,-12 0,-11Q-26,-10 -30,-26ZM-20,-34L-15,-24L-12,-26L-17,-36ZM-8,-38L-3,-28L0,-30L-5,-40ZM-10,-21L-5,-16L-3,-18L-8,-23ZM5,-32L10,-22L13,-24L8,-34Z"/>` + line('M-10,-11V0H-2M6,-11V0H14', 4);
+  const kiwi = {
+    body: kiwiBody,
+    note: `<path fill-rule="evenodd" d="M4,-54Q2,-76 19,-77Q32,-75 32,-64L46,-38Q46,-34 42,-37L27,-56Q20,-50 14,-51ZM20,-69a3,3 0 1 0 6,0a3,3 0 1 0 -6,0Z"/><path d="M-2,-78L40,-73Q42,-77 38,-79L30,-80Q28,-93 16,-93Q6,-92 6,-82L-2,-82Q-5,-80 -2,-78Z"/>`,
+    pad: `<path fill-rule="evenodd" d="M22,-32L44,-26L40,-10L18,-16ZM26,-26L38,-23L37,-21L25,-24ZM24,-20L36,-17L35,-15L23,-18Z"/>`,
+    cheer: `<path fill-rule="evenodd" d="M-8,-54Q-12,-78 4,-82Q18,-82 19,-72L42,-94Q46,-94 44,-90L22,-62Q14,-56 6,-52ZM5,-73a3,3 0 1 0 6,0a3,3 0 1 0 -6,0Z"/><path d="M-34,-104L4,-116Q4,-120 0,-120L-8,-118Q-14,-130 -25,-126Q-34,-122 -31,-111L-37,-108Q-38,-104 -34,-104Z"/>` + line('M-24,-44L-42,-60M14,-34L34,-44', 6),
+    alarm: `<path fill-rule="evenodd" d="M-4,-54Q-8,-80 10,-82Q24,-80 24,-70L48,-72Q50,-68 46,-67L24,-63L42,-50Q42,-46 38,-47L16,-55ZM8,-71a4.4,4.4 0 1 0 8.8,0a4.4,4.4 0 1 0 -8.8,0Z"/><path transform="translate(-2 -22) rotate(-14)" d="M-2,-78L40,-73Q42,-77 38,-79L30,-80Q28,-93 16,-93Q6,-92 6,-82L-2,-82Q-5,-80 -2,-78Z"/>` + line('M-30,-68L-37,-76M-34,-54H-43', 5)
+  };
+
+  /* ---- seven-segment digits ---------------------------------------------- */
+  function digit(name, x, y, w, h, t) {
+    const g = t * .16, bar = (x1, y1, x2, y2) => {
+      const k = t / 2, hor = y1 === y2;
+      return hor ? `M${x1 + g},${y1}l${k},${-k}H${x2 - g - k}l${k},${k}l${-k},${k}H${x1 + g + k}Z` : `M${x1},${y1 + g}l${k},${k}V${y2 - g - k}l${-k},${k}l${-k},${-k}V${y1 + g + k}Z`;
+    };
+    const a = t / 2, r = w - t / 2, m = h / 2, b = h - t / 2;
+    const paths = [bar(a, a, r, a), bar(r, a, r, m), bar(r, m, r, b), bar(a, b, r, b), bar(a, m, a, b), bar(a, a, a, m), bar(a, m, r, m)];
+    return paths.map((d, i) => seg(name + '_' + i, `<path d="${d}"/>`, `translate(${x} ${y}) skewX(-5)`)).join('');
+  }
+  const DIGITS = [0x3f, 0x06, 0x5b, 0x4f, 0x66, 0x6d, 0x7d, 0x07, 0x7f, 0x6f];
+
+  /* ---- segment helper ------------------------------------------------------ */
+  const defs = [];                               // shared shapes, referenced with <use>
+  const sym = (name, body) => { defs.push(`<g id="s-${name}">${body}</g>`); return `<use href="#s-${name}"/>`; };
+  function seg(name, body, at = '', cls = '') {
+    return `<g id="g-${name}" class="seg ${cls}"${at ? ` transform="${at}"` : ''}><g class="sh">${body}</g><g class="ink">${body}</g></g>`;
+  }
+  const word = (name, x, y, text, size = 24, anchor = 'start') => seg(name, `<text x="${x}" y="${y}" font-size="${size}" text-anchor="${anchor}">${text}</text>`, '', 'word');
+  const label = (x, y, text, anchor = 'start') => `<text class="lab" x="${x}" y="${y}" text-anchor="${anchor}">${text}</text>`;
+
+  /* small instrument pictures: one for each eruption pattern */
+  const seisIcon = {
+    east: `<path d="M4,30V20H10V30ZM15,30V14H21V30ZM26,30V6H32V30Z"/><path d="M36,12L46,19L36,26Z"/>`,
+    west: `<path d="M44,30V20H38V30ZM33,30V14H27V30ZM22,30V6H16V30Z"/><path d="M12,12L2,19L12,26Z"/>`,
+    zigzag: line('M4,28L14,10L24,28L34,10L44,28', 5),
+    checker: `<path d="M4,4H14V14H4ZM24,4H34V14H24ZM14,17H24V27H14ZM34,17H44V27H34Z"/>`,
+    curtain: `<path d="M6,3H13V14H6ZM6,18H13V30H6ZM21,3H28V14H21ZM21,18H28V30H21ZM36,3H43V14H36ZM36,18H43V30H36Z"/>`,
+    lane: `<path d="M3,12V4H9V12ZM12,12V4H18V12ZM21,12V4H27V12ZM30,12V4H36V12ZM39,12V4H45V12Z"/><path d="M3,17H45V21H3Z"/>`
+  };
+
+  /* ---- printed scenery ------------------------------------------------------ */
+  function scenery() {
+    let o = '';
+    const tuft = (x, y, s = 1, c = '#8d9c5f') => `<path fill="${c}" transform="translate(${x} ${y}) scale(${s})" d="M-14,2Q-15,-8 -20,-14Q-10,-10 -8,-2Q-7,-14 -3,-20Q1,-12 1,-2Q5,-12 13,-15Q9,-7 10,2Z"/>`;
+    o += `<rect width="1200" height="640" fill="url(#paper)"/>`;
+    /* sky, sun, mountains */
+    o += `<rect y="122" width="1200" height="240" fill="url(#dawn)"/>`;
+    o += `<g fill="#fbe7b0"><circle cx="716" cy="258" r="62" fill="#fbe3a2"/>`;
+    for (let i = 0; i < 9; i++) { const a = Math.PI + (i + .5) * Math.PI / 9; o += `<path d="M${f1(716 + 76 * Math.cos(a - .07))},${f1(258 + 76 * Math.sin(a - .07))}L${f1(716 + 128 * Math.cos(a))},${f1(258 + 128 * Math.sin(a))}L${f1(716 + 76 * Math.cos(a + .07))},${f1(258 + 76 * Math.sin(a + .07))}Z"/>`; }
+    o += `</g><path fill="#e3bfa6" d="M0,300L90,226L150,262L262,176L340,240L402,212L486,286L560,250L640,300L760,262L842,196L904,236L986,168L1070,244L1130,214L1200,262V352H0Z"/>`;
+    o += `<path fill="#f7ead8" d="M262,176L228,204L250,200L262,212L278,198L298,206ZM986,168L950,197L972,194L986,208L1002,193L1018,198ZM842,196L820,214L840,210L850,218L862,210Z"/>`;
+    o += `<path fill="#d3a98a" opacity=".75" d="M0,318Q120,266 250,306T500,300T760,312T1000,290T1200,306V352H0Z"/>`;
+    o += `<path fill="#b9c08f" d="M0,336Q160,300 330,332T700,330T1010,326T1200,322V354H0Z"/>`;
+    /* far steam, printed */
+    o += `<g fill="none" stroke="#fff6e4" stroke-width="7" stroke-linecap="round" opacity=".7"><path d="M420,300Q410,286 422,274T420,248"/><path d="M566,304Q556,290 568,278T564,250"/><path d="M905,300Q895,286 907,274T903,246"/></g>`;
+    /* rock face between the lanes */
+    o += `<rect y="352" width="1200" height="240" fill="#e9d5b6"/><path fill="#dfc39d" d="M0,404Q200,424 420,408T820,412T1200,402V438Q980,452 760,440T380,446T0,436Z"/><path fill="#e2caa6" d="M0,486Q240,470 470,490T900,484T1200,494V520Q900,512 640,520T0,516Z"/>`;
+    o += `<g fill="#cdaf87" opacity=".8"><path d="M250,592Q262,520 300,520Q338,522 346,592ZM700,592Q716,540 744,540Q780,542 786,592Z" opacity=".5"/></g>`;
+    /* terraces: a lip, a face with scallops, dripping mineral stripes */
+    const terrace = (y, a, b, c) => {
+      let t = `<path fill="${a}" d="M0,${y}H1200V${y + 34}`;
+      for (let x = 1200; x > 0; x -= 60) t += `Q${x - 30},${y + 52} ${x - 60},${y + 34}`;
+      t += `Z"/><rect y="${y}" width="1200" height="6" fill="${b}"/><path fill="none" stroke="${c}" stroke-width="3" opacity=".55" d="M0,${y + 33}`;
+      for (let x = 0; x < 1200; x += 60) t += `q30,14 60,0`;
+      return t + `"/>`;
+    };
+    o += terrace(352, '#dda076', '#f3d3a6', '#a8623f');
+    o += `<rect y="590" width="1200" height="50" fill="#d29468"/>` + `<rect y="590" width="1200" height="6" fill="#f3d3a6"/>`;
+    /* pools at each vent */
+    for (let c = 0; c < 16; c++) {
+      const k = c & 7, y = GROUND[c >> 3], x = X(k) + poolX(c);
+      if (!k) continue;
+      o += `<ellipse cx="${x}" cy="${y + 21}" rx="48" ry="16" fill="#e8b45f"/><ellipse cx="${x}" cy="${y + 21}" rx="43" ry="13" fill="#f6e3b4"/><ellipse cx="${x}" cy="${y + 21}" rx="38" ry="10.5" fill="#9fcfc4"/><ellipse cx="${x - 8}" cy="${y + 18}" rx="18" ry="4" fill="#c5e5da"/>`;
+      if (isStone(c)) {
+        o += `<path fill="#8f9a94" d="M${x - 62},${y - 6}Q${x - 62},${y - 13} ${x - 52},${y - 13}H${x + 52}Q${x + 62},${y - 13} ${x + 62},${y - 6}L${x + 56},${y + 10}Q${x},${y + 16} ${x - 56},${y + 10}Z"/><path fill="#b8c2ba" d="M${x - 60},${y - 8}Q${x - 60},${y - 13} ${x - 52},${y - 13}H${x + 52}Q${x + 60},${y - 13} ${x + 60},${y - 8}Z"/>`;
+        o += `<path fill="#e6ebe2" d="M${x - 33},${y - 3}H${x + 33}V${y + 9}H${x - 33}Z"/>`;
+      }
+      if (isSpot(c)) o += `<path fill="#a9785a" d="M${X(k) + 28},${y + 38}L${X(k) + 32},${y + 26}Q${X(k) + 46},${y + 20} ${X(k) + 62},${y + 26}L${X(k) + 67},${y + 38}Z"/>`;
+    }
+    /* the rich crystal bed: a rock wall at the right end of both lanes */
+    for (const y of GROUND) o += `<path fill="#a98f9c" d="M1200,${y - 150}L1176,${y - 138}L1180,${y - 112}L1156,${y - 92}L1160,${y - 62}L1140,${y - 44}L1146,${y - 14}L1134,${y + 6}H1200Z"/><path fill="#c3adb6" d="M1200,${y - 150}L1176,${y - 138}L1180,${y - 112}L1194,${y - 120}L1200,${y - 116}ZM1156,${y - 92}L1160,${y - 62}L1178,${y - 74}L1180,${y - 98}ZM1140,${y - 44}L1146,${y - 14}L1166,${y - 24}L1164,${y - 52}Z"/>`;
+    /* camp: tent and theodolite above, crates and kettle fire below */
+    o += `<path fill="#efe0c0" d="M66,352L128,232L206,352Z"/><path fill="#c96f4c" d="M128,232L66,352H98L128,268L150,352H206Z"/><path fill="#8d4a35" d="M128,268L112,352H142Z" opacity=".55"/><path stroke="#7a5a3e" stroke-width="5" stroke-linecap="round" d="M128,234V212"/><path fill="#5f8a7c" d="M130,212L160,219L130,228Z"/><path stroke="#a9825b" stroke-width="3" d="M206,352L222,358M66,352L54,358"/>`;
+    o += `<path fill="#b98a5d" d="M176,552H214V590H176ZM128,560H170V590H128Z"/><path fill="none" stroke="#8a6340" stroke-width="3" d="M178,566H212M130,574H168M195,554V588M149,562V588"/>`;
+    o += `<path stroke="#7a5a3e" stroke-width="5" stroke-linecap="round" fill="none" d="M18,590L46,508L76,590M46,508V528"/><path fill="#7f8f8a" d="M28,540Q46,524 64,540L68,562Q46,570 24,562Z"/><path fill="none" stroke="#7f8f8a" stroke-width="4" d="M28,542Q46,516 64,542M66,548L78,540"/><path fill="#d9663b" d="M30,590Q28,578 38,570Q40,578 45,566Q53,576 55,572Q64,582 60,590Z"/><path fill="#f3bd55" d="M39,590Q38,583 45,577Q53,583 51,590Z"/>`;
+    /* plants */
+    for (const [x, y, s, c] of [[232, 352, .9], [476, 353, .8], [742, 353, .8], [1000, 353, .9], [216, 591, 1], [480, 591, .8], [610, 591, .7], [876, 591, .8], [1008, 591, .9]]) o += tuft(x, y, s, c);
+    for (const [x, y, s] of [[320, 420, .8], [560, 426, 1], [930, 418, .9], [1100, 424, .7]]) o += `<g transform="translate(${x} ${y}) scale(${s})" fill="#a9b37b"><path d="M0,-22Q-10,0 -26,8Q-8,10 0,-4Q8,10 26,8Q10,0 0,-22Z"/></g>`;
+    /* frame of the instrument strip */
+    o += `<rect width="1200" height="92" fill="#cfd5b9"/><path fill="none" stroke="#8d9478" stroke-width="2.5" d="M0,92H1200M290,10V82M394,10V82M492,10V82M776,10V82M1032,10V82"/>`;
+    return o;
+  }
+
+  /* ---- all segments ----------------------------------------------------------- */
+  function segments() {
+    let o = '';
+    const S = {}; for (const k in bram) S[k] = sym('b-' + k, bram[k]);
+    const flip = {}; for (const k of ['headUp', 'headLow', 'sweat', 'cheerHead', 'cheerLegs', 'cheerMark', 'stepA', 'stepB', 'tuck']) flip[k] = `<g transform="scale(-1 1)">${S[k]}</g>`;
+    const G = { bub: sym('bub', bubbles), hiss: sym('hiss', hiss), jet: sym('jet', jet), wrap: sym('wrap', wrap), pl0: sym('pl0', plume[0]), pl1: sym('pl1', plume[1]), pow: sym('pow', pow), fog: sym('fog', fog), tumble: sym('tumble', tumble) };
+    /* tumbling figures across the sky, each frozen at its own angle */
+    for (let k = 0; k < 8; k++) o += seg('air' + k, G.tumble, `translate(${X(k)} ${k % 2 ? 150 : 164}) scale(.82) rotate(${[200, 150, 95, 40, -15, -75, -130, 170][k]})`);
+    for (let k = 0; k < 8; k++) o += seg('loose' + k, gem(-16, 6, 13, 25, -50) + gem(16, 24, 13, 25, 70) + gem(6, -8, 11, 20, 20), `translate(${X(k)} ${k % 2 ? 208 : 198})`);
+    for (let c = 0; c < 16; c++) {
+      const k = c & 7, x = X(k), y = GROUND[c >> 3], at = `translate(${x} ${y - (isStone(c) ? 13 : 0)})`;
+      if (k) {
+        const v = `translate(${x + poolX(c)} ${y})`;
+        o += seg('bub' + c, G.bub, v) + seg('hiss' + c, G.hiss, v) + seg('jet' + c, G.jet, v) + seg('wrap' + c, G.wrap, v) + seg('pla' + c, G.pl0, v) + seg('plb' + c, G.pl1, v) + seg('pow' + c, G.pow, at);
+      }
+      for (const p of ['shell', 'basket', 'lid', 'lidUp', 'gem1', 'gem2', 'gem3', 'gem4', 'heavy']) o += seg(p + c, S[p], at);
+      for (const p of ['headUp', 'headLow', 'sweat', 'stepA', 'stepB']) o += seg(p + 'R' + c, S[p], at) + seg(p + 'L' + c, flip[p], at);
+      if (isStone(c)) {
+        o += seg('tuckR' + c, S.tuck, at) + seg('tuckL' + c, flip.tuck, at);
+        for (let i = 0; i < 4; i++) o += seg('pip' + c + '_' + i, `<path d="M${-27 + i * 15},-1h9v8h-9z"/>`, `translate(${x} ${y})`);
+      }
+      if (!k) o += seg('cheerHead' + c, S.cheerHead, at) + seg('cheerLegs' + c, S.cheerLegs, at) + seg('cheerMark' + c, S.cheerMark, at);
+    }
+    /* crystals still in the ground */
+    Logic.SPOTS.forEach((c, i) => { o += seg('spot' + i, gem(-7, 0, 13, 27, -12) + gem(8, 0, 11, 21, 14), `translate(${X(c & 7) + 47} ${GROUND[c >> 3] + 27})`); });
+    for (const l of [0, 1]) {
+      o += seg('bed' + l + '_0', gem(0, 0, 20, 44, -14) + gem(17, 2, 14, 30, 16), `translate(1161 ${GROUND[l] - 10})`);
+      o += seg('bed' + l + '_1', gem(0, 0, 18, 40, -20) + gem(15, 0, 13, 28, 10), `translate(1176 ${GROUND[l] - 82})`);
+    }
+    for (let k = 1; k < 8; k++) for (const l of [0, 1]) o += seg('fog' + l + k, G.fog, `translate(${X(k)} ${GROUND[l]})`, 'fogseg');
+    /* camp crew */
+    const at = 'translate(46 352) scale(.94)';
+    for (const p in kiwi) o += seg('kiwi_' + p, kiwi[p], at);
+    o += seg('kettle0', line('M80,532Q74,524 81,516T80,500', 5)) + seg('kettle1', line('M94,526Q88,518 95,510T94,494', 5));
+    o += seg('flat', flat, `translate(${X(0)} 590)`) + seg('flat0', flatLegs[0], `translate(${X(0)} 590)`) + seg('flat1', flatLegs[1], `translate(${X(0)} 590)`) + seg('stars', stars, `translate(${X(0)} 590)`);
+    /* instrument strip */
+    for (let i = 0; i < 4; i++) o += digit('d' + i, 22 + i * 50 + (i > 1 ? 14 : 0), 18, 40, 62, 9);
+    o += seg('colon', `<path d="M0,0h9v9h-9ZM-2,22h9v9h-9Z"/>`, 'translate(122 34)');
+    o += word('am', 240, 33, 'AM', 19) + word('pm', 240, 55, 'PM', 19) + word('x2', 239, 82, 'x2', 25);
+    o += word('gameA', 304, 42, 'GAME A', 19) + word('gameB', 304, 74, 'GAME B', 19);
+    o += label(408, 28, 'BEST'); for (let i = 0; i < 3; i++) o += digit('h' + i, 410 + i * 25, 40, 20, 36, 5.5);
+    o += label(508, 28, 'PATTERN'); Logic.PHRASES.forEach((p, i) => { o += seg('seis_' + p, seisIcon[p], `translate(${508 + i * 44} 45) scale(.82 1)`); });
+    o += label(792, 28, 'BASKET'); for (let i = 0; i < 2; i++) o += digit('w' + i, 806 + i * 32, 38, 25, 42, 6.5);
+    o += label(894, 28, 'WARMTH'); for (let i = 0; i < 4; i++) o += seg('warm' + i, `<path d="M0,0H20V${-(14 + i * 9)}H0Z"/>`, `translate(${896 + i * 30} 80)`);
+    o += label(1050, 28, 'MISSES'); for (let i = 0; i < 3; i++) o += seg('miss' + i, G.tumble, `translate(${1072 + i * 46} 62) scale(.42) rotate(180)`);
+    o += word('wPause', 40, 114, 'PAUSED', 24) + word('wBonus', 330, 114, 'BONUS', 24) + word('wOver', 600, 114, 'GAME OVER', 24, 'middle') + word('wStart', 1170, 114, 'PRESS 1 OR 2', 24, 'end');
+    return o;
+  }
+  const lcd = () => { const s = segments(); return `<defs>${defs.join('')}</defs>${scenery()}<g id="segs">${s}</g>`; };
+  return { lcd, DIGITS, star };
+})();
+/* ---- help card (drawn with the same segments as the screen) ------------- */
+document.getElementById('card').innerHTML = `<h1>STEAMFOOT<small>FIELD NOTES</small></h1><div class="cols"><div>
+  <p>Bram the tortoise fetches warm glow-crystals for the survey camp. Cross the geysers, fill his basket, bring it home.</p>
+  <h2>Read the ground</h2>
+  <div class="stage">${[['bub', '-80 -146 160 190', '1. Bubbling'], ['hiss', '-80 -146 160 190', '2. Hissing: move!'], ['jet', '-80 -178 160 222', '3. Erupting: a miss']].map(([s, v, t]) => `<div><svg viewBox="${v}"><use href="#s-${s}"/>${s === 'jet' ? '<use href="#s-pl0"/>' : ''}</svg>${t}</div>`).join('')}</div>
+  <h2>Load and value</h2>
+  <p>Up to 4 crystals. Each one slows the next step, but a bigger load pays far more: small ones 1, 3, 6, 10 points; from the rich bed on the right 2, 6, 12, 20.</p>
+  <p>Crystals cool on the way and lose value. BASKET shows what the load is worth right now. It pays out at camp.</p>
+  <h2>Flat stones</h2>
+  <p>Tuck in to sit out an eruption. Steam warms the load up again. Then the stone must cool: wait for all 4 marks.</p>
+</div><div>
+  <h2 style="margin-top:0">Keys</h2>
+  <table><tr><td><kbd>&larr;</kbd> <kbd>&uarr;</kbd> <kbd>&darr;</kbd> <kbd>&rarr;</kbd></td><td>walk (or <kbd>W</kbd> <kbd>A</kbd> <kbd>S</kbd> <kbd>D</kbd>)</td></tr>
+  <tr><td><kbd>Space</kbd> <kbd>Enter</kbd></td><td>take a crystal, or tuck in on a flat stone</td></tr>
+  <tr><td><kbd>1</kbd></td><td><b>Game A</b></td></tr><tr><td><kbd>2</kbd></td><td><b>Game B</b>: a moving fog bank hides the bubbling</td></tr>
+  <tr><td><kbd>P</kbd> <kbd>Esc</kbd></td><td>pause</td></tr><tr><td><kbd>R</kbd></td><td>restart this game</td></tr><tr><td><kbd>T</kbd></td><td>clock and demo</td></tr>
+  <tr><td><kbd>M</kbd></td><td>sound on or off</td></tr><tr><td><kbd>H</kbd> <kbd>?</kbd></td><td>this card</td></tr></table>
+  <h2>Good to know</h2>
+  <p>Three misses end the game. At 200 and 500 points your misses are cleared. With none to clear, points count double until the next miss.</p>
+  <p>Eruptions follow patterns. PATTERN shows which one is running.</p>
+</div></div>`;
+/* ======================================================================
+   3. SCREEN, SOUND, KEYS
+   ====================================================================== */
+(() => {
+  const $ = q => document.querySelector(q);
+  $('#lcd').innerHTML = Art.lcd();
+  const calm = matchMedia('(prefers-reduced-motion: reduce)');
+  const hour12 = (() => { try { return new Intl.DateTimeFormat(undefined, { hour: 'numeric' }).resolvedOptions().hour12 !== false; } catch (e) { return true; } })();
+
+  /* ---- storage: the game must also work when it is blocked ------------- */
+  const KEY = 'quartzette.steamfoot.';
+  const load = k => { try { return localStorage.getItem(KEY + k); } catch (e) { return null; } };
+  const save = (k, v) => { try { localStorage.setItem(KEY + k, v); } catch (e) { /* play on without it */ } };
+  const best = { A: Math.min(999, +load('best.A') || 0), B: Math.min(999, +load('best.B') || 0) };
+
+  /* ---- sound: short beeps and one puff of noise, made on the spot ------- */
+  const Sound = {
+    on: load('sound') !== 'off', ctx: null, count: 0,
+    wake() {                                     // only ever called from a key press or a tap
+      try {
+        if (!this.ctx) { const C = window.AudioContext || window.webkitAudioContext; if (C) this.ctx = new C(); }
+        if (this.ctx && this.ctx.state === 'suspended') this.ctx.resume();
+      } catch (e) { this.ctx = null; }
+    },
+    beep(f, ms = 40, at = 0, vol = .05, type = 'square') {
+      if (!this.on || !this.ctx) return; this.count++;
+      const t = this.ctx.currentTime + at / 1000, o = this.ctx.createOscillator(), g = this.ctx.createGain();
+      o.type = type; o.frequency.value = f;
+      g.gain.setValueAtTime(vol, t); g.gain.setValueAtTime(vol, t + ms / 1000); g.gain.linearRampToValueAtTime(0, t + ms / 1000 + .008);
+      o.connect(g).connect(this.ctx.destination); o.start(t); o.stop(t + ms / 1000 + .02);
+    },
+    puff(ms = 130, vol = .05) {
+      if (!this.on || !this.ctx) return; this.count++;
+      if (!this.noise) { this.noise = this.ctx.createBuffer(1, this.ctx.sampleRate * .4, this.ctx.sampleRate); const d = this.noise.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1; }
+      const t = this.ctx.currentTime, n = this.ctx.createBufferSource(), f = this.ctx.createBiquadFilter(), g = this.ctx.createGain();
+      n.buffer = this.noise; f.type = 'bandpass'; f.frequency.value = 2600; f.Q.value = .8;
+      g.gain.setValueAtTime(vol, t); g.gain.linearRampToValueAtTime(0, t + ms / 1000);
+      n.connect(f).connect(g).connect(this.ctx.destination); n.start(t); n.stop(t + ms / 1000);
+    },
+    tune(list, vol = .05) { let at = 0; for (const [f, ms] of list) { if (f) this.beep(f, ms * .8, at, vol); at += ms; } }
+  };
+  function play(ev, s) {
+    if (ev === 'step') Sound.beep(520 - s.load.length * 75, 26);
+    else if (ev === 'take') Sound.tune([[880 + s.load.length * 110, 45], [1175 + s.load.length * 110, 55]]);
+    else if (ev === 'deny') Sound.beep(150, 50);
+    else if (ev === 'tuck') Sound.tune([[330, 30], [247, 45]]);
+    else if (ev === 'untuck') Sound.tune([[247, 30], [330, 30]]);
+    else if (ev === 'rewarm') Sound.tune([[587, 45], [740, 45], [932, 70]]);
+    else if (ev === 'cool') Sound.tune([[466, 60], [392, 80]], .035);
+    else if (ev === 'warn') Sound.tune([[1480, 28], [0, 30], [1480, 28]], .06);
+    else if (ev === 'erupt') { if (!play.puffed) { play.puffed = true; Sound.puff(); } }
+    else if (ev === 'point') Sound.beep(1245, 16, 0, .035);
+    else if (ev === 'miss') Sound.tune([[1100, 60], [830, 60], [930, 60], [660, 60], [740, 60], [494, 60], [554, 60], [330, 90], [0, 120], [165, 200]], .06);
+    else if (ev === 'clear' || ev === 'double') Sound.tune([[659, 70], [988, 70], [831, 70], [1319, 70], [988, 70], [1661, 160]]);
+    else if (ev === 'over') Sound.tune([[392, 160], [0, 40], [311, 160], [0, 40], [277, 160], [0, 40], [185, 420]]);
+    else if (ev.startsWith('bank')) Sound.tune([[659, 55], [784, 55], [1047, 55], [1319, 90]].slice(0, +ev[4]));
+  }
+
+  /* ---- the session around the pure logic ---------------------------------- */
+  let S = Logic.create('A', 1), screen = 'clock', paused = false, help = false;
+  let nextSeed = null, live = true, demoWait = 0, over = 0;
+  const seedNow = () => { const v = nextSeed === null ? (Date.now() ^ (performance.now() * 1000)) | 0 : nextSeed; nextSeed = null; return v; };
+  const say = t => { $('#say').textContent = t; };
+
+  function start(mode) {
+    paused = false; help = false; over = 0; demoWait = 0;
+    if (mode === 'clock') { screen = 'clock'; S = Logic.create('A', seedNow()); S.total = 0; say('Clock. Press 1 for game A or 2 for game B.'); }
+    else { screen = 'play'; S = Logic.create(mode, seedNow()); say('Game ' + mode + ' started.'); }
+    draw();
+  }
+  function pause(on) {
+    if (screen !== 'play' || S.phase === 'over' || paused === on) return;
+    paused = on; say(on ? 'Paused.' : 'Playing.'); draw();
+  }
+  function showHelp(on) {
+    if (on && screen === 'play' && S.phase !== 'over') pause(true);
+    help = on; $('#card').hidden = !on; $('#k-help').classList.toggle('held', on); draw();
+  }
+  function step(n = 1) {
+    for (let i = 0; i < n; i++) {
+      if (paused || help) break;
+      if (screen === 'clock') {                  // the demo plays itself, silently
+        if (S.phase === 'over' || S.total > 180) S = Logic.create('A', (S.rng ^ 0x5bd1e995) | 0);
+        const c = Logic.bot(S, { lag: 5, want: 3 + (S.trips & 1), shy: true });
+        if (c && ++demoWait > 1) { Logic.command(S, c); demoWait = 0; }
+        Logic.tick(S); S.events.length = 0;
+      } else if (S.phase !== 'over') { Logic.tick(S); flush(); } else over++;
+    }
+  }
+  function flush() {
+    play.puffed = false;
+    for (const e of S.events) {
+      play(e, S);
+      if (e === 'miss') say('Miss ' + S.misses + '.');
+      if (e.startsWith('bank')) say('Banked ' + S.pending + ' points.');
+      if (e === 'over') { say('Game over. Score ' + S.total % 1000 + '.'); }
+    }
+    S.events.length = 0;
+    const b = Math.min(999, S.total);
+    if (screen === 'play' && b > best[S.mode]) { best[S.mode] = b; save('best.' + S.mode, b); }
+  }
+
+  /* ---- drawing: work out which segments are lit, switch the difference ---- */
+  const el = {}; document.querySelectorAll('.seg').forEach(e => { el[e.id.slice(2)] = e; });
+  let lit = new Set();
+  const number = (on, name, value, places, pad) => {
+    const t = String(value).padStart(places, pad ? '0' : ' ');
+    for (let i = 0; i < places; i++) if (t[i] !== ' ') for (let b = 0; b < 7; b++) if (Art.DIGITS[+t[i]] >> b & 1) on.add(name + i + '_' + b);
+  };
+  function draw() {
+    const on = new Set(), s = S, blink = calm.matches || (s.tick >> 3) & 1, play_ = screen === 'play';
+    /* score, or the local time */
+    if (play_) {
+      const t = String(s.total % 1000).padStart(4, ' ');
+      number(on, 'd', t.trim(), 4);
+      on.add('game' + s.mode); number(on, 'h', best[s.mode], 3);
+      for (let i = 0; i < s.misses; i++) if (s.phase !== 'miss' || i < s.misses - 1 || blink) on.add('miss' + i);
+      if (s.double && (blink || s.bonusT === 0)) on.add('x2');
+      if (s.bonusT > 0) on.add('wBonus');
+      if (paused) on.add('wPause');
+      if (s.phase === 'over') { on.add('wOver'); on.add('wStart'); }
+    } else {
+      const d = new Date(); let h = d.getHours();
+      if (hour12) { on.add(h < 12 ? 'am' : 'pm'); h = h % 12 || 12; }
+      number(on, 'd', String(h).padStart(2, hour12 ? ' ' : '0') + String(d.getMinutes()).padStart(2, '0'), 4);
+      if (d.getSeconds() % 2 === 0) on.add('colon');
+      on.add('wStart');
+    }
+    /* valley */
+    for (let c = 0; c < 16; c++) if (c & 7) {
+      const g = Logic.shown(s, c);
+      if (s.phase === 'over' || (s.phase === 'miss' && c !== s.missCell)) continue;
+      if (g === 1) on.add('bub' + c);
+      else if (g === 2) on.add('hiss' + c);
+      else if (g === 3) { on.add((c === Logic.id(s.lane, s.col) && (s.phase === 'play' || s.missT < 10) ? 'wrap' : 'jet') + c); on.add('pla' + c); if ((s.tick >> 2) & 1) on.add('plb' + c); }
+    }
+    if (s.mode === 'B') for (let k = 1; k < 8; k++) if (Logic.fogged(s, k)) { on.add('fog0' + k); on.add('fog1' + k); }
+    s.spots.forEach((t, i) => { if (t === 0) on.add('spot' + i); });
+    for (const l of [0, 1]) for (let i = 0; i < s.bed[l]; i++) on.add('bed' + l + '_' + i);
+    Logic.STONES.forEach((c, i) => {
+      const here = s.tucked && Logic.id(s.lane, s.col) === c;
+      const n = here ? Math.ceil(s.tuckT / 12) : Math.floor((Logic.STONE_COOL - s.stones[i]) / Logic.STONE_COOL * 4);
+      for (let j = 0; j < Math.min(4, n); j++) on.add('pip' + c + '_' + j);
+    });
+    for (const p of Logic.PHRASES) if (s.seis[p] > s.tick) on.add('seis_' + p);
+    if (s.load.length) { number(on, 'w', Logic.worth(s), 2); for (let i = 0; i < s.warm; i++) if (i < s.warm - 1 || s.coolT > 24 || blink) on.add('warm' + i); }
+    /* camp crew */
+    on.add('kiwi_body');
+    if (s.phase === 'miss' || s.phase === 'over') on.add('kiwi_alarm');
+    else if (s.cheerT > 0) on.add('kiwi_cheer'); else { on.add('kiwi_note'); if ((s.tick >> 5) & 1) on.add('kiwi_pad'); }
+    on.add('kettle' + ((s.tick >> 4) & 1));
+    drawBram(on, s, blink);
+    /* switch only what changed */
+    for (const k of on) if (!lit.has(k)) { if (el[k]) el[k].classList.add('on'); else console.error('no segment ' + k); }
+    for (const k of lit) if (!on.has(k)) el[k].classList.remove('on');
+    lit = on;
+  }
+  function drawBram(on, s, blink) {
+    if (s.phase === 'over') { for (const p of ['flat', 'flat0', 'stars']) on.add(p); return; }
+    let c = Logic.id(s.lane, s.col);
+    if (s.phase === 'miss') {
+      c = s.missCell; const k0 = Logic.colOf(c), f = Math.floor((s.missT - 10) / 4);
+      if (s.missT < 10) { on.add('pow' + c); figure('headUp', 'step' + 'A'); return; }
+      if (s.lost && f >= 2 && f <= k0 + 1) on.add('loose' + (k0 - f + 1));       // his crystals follow him
+      if (f <= k0) { on.add('air' + (k0 - f)); return; }
+      on.add('flat'); on.add('flat' + (calm.matches ? 0 : (s.missT >> 2) & 1)); on.add('stars'); return;
+    }
+    const n = s.load.length;
+    if (s.tucked) { on.add('shell' + c); on.add('basket' + c); basket(); on.add('tuck' + dir() + c); return; }
+    if (s.col === 0 && s.cheerT > 0) { on.add('shell' + c); on.add('basket' + c); on.add('lid' + c); on.add('cheerHead' + c); on.add('cheerLegs' + c); if (blink) on.add('cheerMark' + c); return; }
+    const low = n >= 3 || s.pickT > 0;
+    figure(low ? 'headLow' : 'headUp', n >= 2 ? 'heavy' : s.stride ? 'stepA' : 'stepB');
+    if (n >= 3 && s.recover > 0 && s.pickT === 0) on.add('sweat' + dir() + c);
+
+    function dir() { return s.face > 0 ? 'R' : 'L'; }
+    function basket() { const m = s.load.length; on.add((m ? 'lidUp' : 'lid') + c); for (let i = 1; i <= m; i++) on.add('gem' + i + c); }
+    function figure(head, legs) { on.add('shell' + c); on.add('basket' + c); basket(); on.add(head + dir() + c); on.add(legs === 'heavy' ? 'heavy' + c : legs + dir() + c); }
+  }
+
+  /* ---- keys ------------------------------------------------------------------ */
+  const MAP = { ArrowLeft: 'left', a: 'left', ArrowRight: 'right', d: 'right', ArrowUp: 'up', w: 'up', ArrowDown: 'down', s: 'down',
+    ' ': 'act', Enter: 'act', 1: 'A', 2: 'B', p: 'pause', Escape: 'esc', m: 'sound', t: 'clock', r: 'restart', h: 'help', '?': 'help' };
+  const CODE = { KeyA: 'left', KeyD: 'right', KeyW: 'up', KeyS: 'down', KeyP: 'pause', KeyM: 'sound', KeyT: 'clock', KeyR: 'restart', KeyH: 'help', Digit1: 'A', Digit2: 'B', Numpad1: 'A', Numpad2: 'B' };
+  const BUTTON = { left: 'k-left', right: 'k-right', up: 'k-up', down: 'k-down', act: 'k-act', A: 'k-a', B: 'k-b', pause: 'k-pause', esc: 'k-pause', sound: 'k-sound', clock: 'k-clock', restart: 'k-restart', help: 'k-help' };
+  const what = e => MAP[e.key.length === 1 ? e.key.toLowerCase() : e.key] || (e.key.length === 1 && e.key.charCodeAt(0) > 127 ? CODE[e.code] : undefined);
+  function press(cmd) {
+    live = true;
+    if (cmd === 'esc') cmd = help ? 'help' : 'pause';
+    if (cmd === 'help') return showHelp(!help);
+    if (cmd === 'sound') { Sound.on = !Sound.on; save('sound', Sound.on ? 'on' : 'off'); $('#k-sound').classList.toggle('off', !Sound.on); say(Sound.on ? 'Sound on.' : 'Sound off.'); Sound.beep(880, 40); return; }
+    if (help) { showHelp(false); if (cmd === 'act' || cmd === 'pause') return; }
+    if (cmd === 'A' || cmd === 'B' || cmd === 'clock') return start(cmd);
+    if (cmd === 'restart') { if (screen === 'play') start(S.mode); return; }
+    if (cmd === 'pause') return pause(!paused);
+    if (screen !== 'play' || paused) return;
+    Logic.command(S, cmd); flush(); draw();
+  }
+  const glow = (cmd, on) => { const b = document.getElementById(BUTTON[cmd]); if (b) b.classList.toggle('down', on); };
+  addEventListener('keydown', e => {
+    if (e.metaKey || e.ctrlKey || e.altKey) return;
+    const cmd = what(e); if (!cmd) return;
+    e.preventDefault(); if (e.repeat) return;
+    Sound.wake(); glow(cmd, true); press(cmd);
+  });
+  addEventListener('keyup', e => { const cmd = what(e); if (cmd) glow(cmd, false); });
+  const releaseAll = () => document.querySelectorAll('.key.down').forEach(b => b.classList.remove('down'));
+  document.querySelectorAll('.key').forEach(b => {
+    b.addEventListener('pointerdown', e => { e.preventDefault(); Sound.wake(); b.classList.add('down'); press(b.dataset.cmd); });
+  });
+  for (const t of ['pointerup', 'pointercancel']) addEventListener(t, releaseAll);
+  $('#card').addEventListener('pointerdown', () => showHelp(false));
+  const away = () => { releaseAll(); pause(true); };
+  addEventListener('blur', away);
+  document.addEventListener('visibilitychange', () => { if (document.hidden) away(); });
+
+  /* ---- real time --------------------------------------------------------------- */
+  let last = performance.now(), acc = 0, drawn = 0;
+  function frame(now) {
+    if (live) {
+      acc += Math.min(250, now - last);
+      let moved = false;
+      while (acc >= Logic.tickMs(S)) { acc -= Logic.tickMs(S); step(1); moved = true; }
+      if (moved || now - drawn > 250) { draw(); drawn = now; }
+    }
+    last = now; requestAnimationFrame(frame);
+  }
+  const fit = () => { const s = Math.min(innerWidth / 1140, innerHeight / 760); $('#card').style.setProperty('--s', s); };
+  addEventListener('resize', fit); fit();
+  $('#k-sound').classList.toggle('off', !Sound.on);
+  start('clock'); requestAnimationFrame(frame);
+
+  /* ---- test hook ------------------------------------------------------------------
+     step(n) stops the real-time clock (until the next key press or live()), so a
+     test has the game to itself. */
+  window.__game = {
+    state: () => ({ screen: help ? 'help' : screen === 'clock' ? 'clock' : paused ? 'paused' : S.phase, mode: S.mode, score: S.total % 1000, total: S.total, misses: S.misses, double: S.double,
+      lane: S.lane, col: S.col, load: S.load.slice(), warm: S.warm, worth: Logic.worth(S), tucked: S.tucked, recover: S.recover, tick: S.tick, tickMs: Logic.tickMs(S), level: Logic.level(S),
+      best: { ...best }, sound: Sound.on, audio: Sound.ctx ? Sound.ctx.state : 'none', beeps: Sound.count, geysers: Array.from({ length: 16 }, (_, c) => Logic.stage(S, c)), lit: [...lit] }),
+    press(key) { const cmd = MAP[key.length === 1 ? key.toLowerCase() : key] || (BUTTON[key] ? key : null), l = live; if (cmd) press(cmd); live = l; },
+    step(n = 1) { live = false; step(n); draw(); },
+    live() { live = true; },
+    seed(n) { nextSeed = n | 0; },
+    start(mode = 'A') { start(mode); },
+    raw: () => S, logic: Logic, draw
+  };
+})();
+</script>
+</body>
+</html>
